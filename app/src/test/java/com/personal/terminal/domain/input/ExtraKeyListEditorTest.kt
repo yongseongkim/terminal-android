@@ -67,4 +67,18 @@ class ExtraKeyListEditorTest {
         assertEquals(listOf("k0", "k2", "k3"), updated.map { it.id })
         assertEquals(listOf(0, 1, 2), updated.map { it.orderIndex })
     }
+
+    @Test
+    fun moveReordersItemAcrossMultiplePositionsAndIgnoresOutOfBounds() {
+        val forward = ExtraKeyListEditor.move(sampleKeys, fromIndex = 0, toIndex = 3)
+        assertEquals(listOf("k1", "k2", "k3", "k0"), forward.map { it.id })
+        assertEquals(listOf(0, 1, 2, 3), forward.map { it.orderIndex })
+
+        val backward = ExtraKeyListEditor.move(sampleKeys, fromIndex = 3, toIndex = 1)
+        assertEquals(listOf("k0", "k3", "k1", "k2"), backward.map { it.id })
+        assertEquals(listOf(0, 1, 2, 3), backward.map { it.orderIndex })
+
+        assertEquals(sampleKeys, ExtraKeyListEditor.move(sampleKeys, fromIndex = -1, toIndex = 2))
+        assertEquals(sampleKeys, ExtraKeyListEditor.move(sampleKeys, fromIndex = 1, toIndex = 99))
+    }
 }

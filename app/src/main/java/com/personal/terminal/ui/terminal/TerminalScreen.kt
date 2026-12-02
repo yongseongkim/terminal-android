@@ -72,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.personal.terminal.adapter.terminal.TerminalImeInputView
 import com.personal.terminal.adapter.terminal.TermlibTerminalSink
 import com.personal.terminal.domain.input.SwipeDirection
 import com.personal.terminal.domain.input.TerminalTouchRouter
@@ -142,6 +144,19 @@ fun TerminalScreen(
     var terminalBoxSize by remember { mutableStateOf(IntSize.Zero) }
     var selectionController by remember(activeSession.id) { mutableStateOf<SelectionController?>(null) }
     var lastSingleTouchPos by remember(activeSession.id) { mutableStateOf<Offset?>(null) }
+    var composingText by remember(activeSession.id) { mutableStateOf("") }
+    var imeInputView by remember { mutableStateOf<TerminalImeInputView?>(null) }
+
+    val wantSoftKeyboard = uiState.shouldShowSoftKeyboard(hasHardwareKeyboard)
+
+    LaunchedEffect(activeSession.id, wantSoftKeyboard, imeInputView) {
+        val ime = imeInputView ?: return@LaunchedEffect
+        if (wantSoftKeyboard) {
+            ime.showIme()
+        } else {
+            ime.hideIme()
+        }
+    }
 
     val latestSession = rememberUpdatedState(activeSession)
     val latestSettings = rememberUpdatedState(settings)
@@ -187,7 +202,13 @@ fun TerminalScreen(
                     }
                 },
                 onToggleExtraBar = { dispatch(TerminalUiEvent.ToggleExtraBarOverride) },
-                onToggleSoftKeyboard = { dispatch(TerminalUiEvent.ToggleSoftKeyboardOverride) },
+                onToggleSoftKeyboard = {
+                    if (hasHardwareKeyboard) {
+                        dispatch(TerminalUiEvent.ToggleSoftKeyboardOverride)
+                    } else {
+                        imeInputView?.showIme()
+                    }
+                },
                 onEnterFocusMode = { dispatch(TerminalUiEvent.SetFocusMode(true)) },
             )
         }
@@ -368,6 +389,24 @@ fun TerminalScreen(
                     }
                 },
         ) {
+            // termlib 내장 IME 대신 조합 버퍼를 안전하게 처리하는 전용 TerminalImeInputView를 마운트한다.
+            AndroidView(
+                factory = { ctx ->
+                    TerminalImeInputView(ctx).also { imeInputView = it }
+                },
+                update = { view ->
+                    imeInputView = view
+                    view.onSendBytes = { bytes -> activeSession.sendBytes(bytes) }
+                    view.onComposingChanged = { text -> composingText = text }
+                    view.isCtrlActive = { uiState.ctrlState.isActive }
+                    view.isAltActive = { uiState.altState.isActive }
+                    view.clearTransientModifiers = { dispatch(TerminalUiEvent.ConsumeTransientModifiers) }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .size(1.dp),
+            )
+
             val termlibSink = activeSession.sink as? TermlibTerminalSink
             if (termlibSink != null) {
                 Terminal(
@@ -379,21 +418,29 @@ fun TerminalScreen(
                     backgroundColor = effectiveTheme.background,
                     foregroundColor = effectiveTheme.foreground,
                     keyboardEnabled = true,
-                    showSoftKeyboard = uiState.shouldShowSoftKeyboard(hasHardwareKeyboard),
+                    showSoftKeyboard = false,
                     focusRequester = focusRequester,
                     onTerminalTap = {
-                        val pos = lastSingleTouchPos ?: return@Terminal
-                        val cell = TerminalTouchRouter.pixelToCell(
-                            xPx = pos.x,
-                            yPx = pos.y,
-                            widthPx = terminalBoxSize.width,
-                            heightPx = terminalBoxSize.height,
-                            terminalSize = activeSession.sink.currentSize,
-                        ) ?: return@Terminal
-                        activeSession.handleTerminalTap(
-                            tapped = cell,
-                            touchCursorEnabled = settings.touchCursorEnabled,
-                        )
+                        val pos = lastSingleTouchPos
+                        if (pos != null) {
+                            val cell = TerminalTouchRouter.pixelToCell(
+                                xPx = pos.x,
+                                yPx = pos.y,
+                                widthPx = terminalBoxSize.width,
+                                heightPx = terminalBoxSize.height,
+                                terminalSize = activeSession.sink.currentSize,
+                            )
+                            if (cell != null) {
+                                imeInputView?.flushComposing(restartIme = true)
+                                activeSession.handleTerminalTap(
+                                    tapped = cell,
+                                    touchCursorEnabled = settings.touchCursorEnabled,
+                                )
+                            }
+                        }
+                        if (wantSoftKeyboard) {
+                            imeInputView?.showIme()
+                        }
                     },
                     modifierManager = modifierManager,
                     onSelectionControllerAvailable = { selectionController = it },
@@ -427,7 +474,9 @@ fun TerminalScreen(
                 uiState = uiState,
                 activeTmuxPrefix = activeTmuxPrefix,
                 extraKeys = extraKeys,
+                composingText = composingText,
                 onEvent = ::dispatch,
+                onFlushComposing = { imeInputView?.flushComposing(restartIme = true) },
                 onSendChunks = { chunks ->
                     activeSession.sendChunks(chunks, settings.tmuxMacroDelayMs.toLong())
                 },

@@ -94,6 +94,8 @@ internal object RoomMappers {
 
     fun ExtraKeyRow.toDomain(): ExtraKeyButton? {
         val action: ExtraKeyAction = when (actionType) {
+            "MODIFIER_CTRL" -> ExtraKeyAction.ModifierCtrl
+            "MODIFIER_ALT" -> ExtraKeyAction.ModifierAlt
             "PREFIX_ONLY" -> ExtraKeyAction.TmuxPrefix
             "WINDOW_JUMP_PICKER" -> ExtraKeyAction.WindowJumpPicker
             "TMUX_MACRO" -> ExtraKeyAction.TmuxMacro(KeyChord.parse(payload).getOrNull() ?: return null)
@@ -112,6 +114,8 @@ internal object RoomMappers {
 
     fun ExtraKeyButton.toRow(): ExtraKeyRow {
         val (typeName, payload) = when (val a = action) {
+            ExtraKeyAction.ModifierCtrl -> "MODIFIER_CTRL" to ""
+            ExtraKeyAction.ModifierAlt -> "MODIFIER_ALT" to ""
             ExtraKeyAction.TmuxPrefix -> "PREFIX_ONLY" to ""
             ExtraKeyAction.WindowJumpPicker -> "WINDOW_JUMP_PICKER" to ""
             is ExtraKeyAction.TmuxMacro -> "TMUX_MACRO" to a.key.toSpec()
@@ -120,8 +124,8 @@ internal object RoomMappers {
         }
         return ExtraKeyRow(
             id = id,
-            // 기존 Room v2 스키마 호환을 위해 컬럼을 유지하되 단일 바 표식으로 통일한다.
-            barMode = UNIFIED_BAR_MODE,
+            // 기존 Room v2 스키마 호환을 위해 컬럼을 유지하며 단축키 구성 버전을 표기한다.
+            barMode = CURRENT_BAR_MODE_MARKER,
             label = label,
             actionType = typeName,
             payload = payload,
@@ -130,5 +134,6 @@ internal object RoomMappers {
         )
     }
 
-    private const val UNIFIED_BAR_MODE = "UNIFIED"
+    internal const val CURRENT_BAR_MODE_MARKER = "UNIFIED_V2"
+    internal const val PREV_UNIFIED_MARKER = "UNIFIED"
 }

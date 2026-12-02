@@ -1,9 +1,11 @@
 package com.personal.terminal.ui.settings
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,9 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
@@ -52,7 +53,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,11 +65,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.personal.terminal.domain.input.ExtraKeyListEditor
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
@@ -77,6 +88,8 @@ import com.personal.terminal.ui.theme.TerminalThemes
 import kotlin.math.roundToInt
 
 private enum class EditorActionKind {
+    MODIFIER_CTRL,
+    MODIFIER_ALT,
     CHORD,
     TMUX_MACRO,
     LITERAL,
@@ -91,6 +104,8 @@ private data class ShortcutPreset(
 )
 
 private val QUICK_SHORTCUT_PRESETS = listOf(
+    ShortcutPreset("Ctrl", EditorActionKind.MODIFIER_CTRL, ""),
+    ShortcutPreset("Alt", EditorActionKind.MODIFIER_ALT, ""),
     ShortcutPreset("^B", EditorActionKind.PREFIX_ONLY, ""),
     ShortcutPreset("^W", EditorActionKind.CHORD, "CTRL+W"),
     ShortcutPreset("^C", EditorActionKind.CHORD, "CTRL+C"),
@@ -136,8 +151,23 @@ fun SettingsScreen(
     var showResetConfirm by remember { mutableStateOf(false) }
 
     val activeTheme = remember(settings.themeId) { TerminalThemes.byId(settings.themeId) }
-    val orderedKeys = remember(extraKeys) { extraKeys.sortedBy { it.orderIndex } }
-    val enabledCount = remember(orderedKeys) { orderedKeys.count { it.enabled } }
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val rowSpacingPx = with(density) { 10.dp.toPx() }
+    val fallbackRowHeightPx = with(density) { 54.dp.toPx() }
+
+    var localOrderedKeys by remember { mutableStateOf(extraKeys.sortedBy { it.orderIndex }) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val rowHeights = remember { mutableStateMapOf<String, Int>() }
+
+    LaunchedEffect(extraKeys, draggingId) {
+        if (draggingId == null) {
+            localOrderedKeys = extraKeys.sortedBy { it.orderIndex }
+        }
+    }
+
+    val enabledCount = remember(localOrderedKeys) { localOrderedKeys.count { it.enabled } }
 
     Scaffold(
         topBar = {
@@ -217,7 +247,7 @@ fun SettingsScreen(
             // 2. 사용자 지정 키보드 단축키 바
             item {
                 SectionCard(
-                    title = "Keyboard Shortcuts ($enabledCount/${orderedKeys.size})",
+                    title = "Keyboard Shortcuts ($enabledCount/${localOrderedKeys.size})",
                     headerAction = {
                         Row {
                             IconButton(
@@ -235,120 +265,177 @@ fun SettingsScreen(
                     },
                 ) {
                     Text(
-                        text = "Customize the bar above your keyboard. Reorder with ↑/↓, tap ✎ to edit, or + to add keys.",
+                        text = "Drag ≡ to reorder, toggle switches to show/hide (including Ctrl & Alt), tap ✎ to edit, or + to add.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     KeyboardBarPreview(
-                        buttons = orderedKeys,
+                        buttons = localOrderedKeys,
                         activePrefix = settings.globalTmuxPrefix,
                     )
 
-                    if (orderedKeys.isEmpty()) {
+                    if (localOrderedKeys.isEmpty()) {
                         Text(
                             text = "No shortcuts yet. Tap + to add one or ↺ to restore defaults.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        orderedKeys.forEachIndexed { index, key ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF1E1E2E))
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column {
-                                    IconButton(
-                                        enabled = index > 0,
-                                        onClick = {
-                                            onReplaceExtraKeys(ExtraKeyListEditor.moveUp(extraKeys, key.id))
-                                        },
-                                        modifier = Modifier.size(26.dp),
+                        localOrderedKeys.forEach { shortcut ->
+                            key(shortcut.id) {
+                                val isDragging = draggingId == shortcut.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .zIndex(if (isDragging) 1f else 0f)
+                                        .graphicsLayer {
+                                            translationY = if (isDragging) dragOffsetY else 0f
+                                            shadowElevation = if (isDragging) 16f else 0f
+                                            scaleX = if (isDragging) 1.02f else 1f
+                                            scaleY = if (isDragging) 1.02f else 1f
+                                        }
+                                        .onSizeChanged { rowHeights[shortcut.id] = it.height }
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isDragging) Color(0xFF282C42) else Color(0xFF1E1E2E))
+                                        .border(
+                                            width = if (isDragging) 1.dp else 0.dp,
+                                            color = if (isDragging) Color(0xFF89B4FA) else Color.Transparent,
+                                            shape = RoundedCornerShape(10.dp),
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(width = 36.dp, height = 40.dp)
+                                            .pointerInput(shortcut.id) {
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        draggingId = shortcut.id
+                                                        dragOffsetY = 0f
+                                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                    },
+                                                    onDragEnd = {
+                                                        val committed = localOrderedKeys
+                                                        draggingId = null
+                                                        dragOffsetY = 0f
+                                                        onReplaceExtraKeys(committed)
+                                                    },
+                                                    onDragCancel = {
+                                                        draggingId = null
+                                                        dragOffsetY = 0f
+                                                        localOrderedKeys = extraKeys.sortedBy { it.orderIndex }
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        dragOffsetY += dragAmount.y
+                                                        var idx = localOrderedKeys.indexOfFirst { it.id == shortcut.id }
+                                                        if (idx < 0) return@detectDragGestures
+
+                                                        while (idx < localOrderedKeys.lastIndex) {
+                                                            val nextId = localOrderedKeys[idx + 1].id
+                                                            val stepPx = (rowHeights[nextId]?.toFloat() ?: fallbackRowHeightPx) + rowSpacingPx
+                                                            if (dragOffsetY > stepPx * 0.55f) {
+                                                                localOrderedKeys = ExtraKeyListEditor.move(localOrderedKeys, idx, idx + 1)
+                                                                dragOffsetY -= stepPx
+                                                                idx++
+                                                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                            } else {
+                                                                break
+                                                            }
+                                                        }
+
+                                                        while (idx > 0) {
+                                                            val prevId = localOrderedKeys[idx - 1].id
+                                                            val stepPx = (rowHeights[prevId]?.toFloat() ?: fallbackRowHeightPx) + rowSpacingPx
+                                                            if (dragOffsetY < -stepPx * 0.55f) {
+                                                                localOrderedKeys = ExtraKeyListEditor.move(localOrderedKeys, idx, idx - 1)
+                                                                dragOffsetY += stepPx
+                                                                idx--
+                                                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                            } else {
+                                                                break
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            },
                                     ) {
                                         Icon(
-                                            Icons.Default.ArrowUpward,
-                                            contentDescription = "Move Up",
-                                            modifier = Modifier.size(16.dp),
+                                            Icons.Default.DragHandle,
+                                            contentDescription = "Drag to Reorder",
+                                            tint = if (isDragging) Color(0xFF89B4FA) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
+
+                                    Spacer(Modifier.width(4.dp))
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = shortcut.displayLabel(settings.globalTmuxPrefix),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            color = if (shortcut.enabled) {
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                            },
+                                        )
+                                        Text(
+                                            text = describeAction(shortcut.action),
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+
                                     IconButton(
-                                        enabled = index < orderedKeys.lastIndex,
                                         onClick = {
-                                            onReplaceExtraKeys(ExtraKeyListEditor.moveDown(extraKeys, key.id))
+                                            editingShortcut = shortcut
+                                            showShortcutDialog = true
                                         },
-                                        modifier = Modifier.size(26.dp),
+                                        modifier = Modifier.size(34.dp),
                                     ) {
                                         Icon(
-                                            Icons.Default.ArrowDownward,
-                                            contentDescription = "Move Down",
-                                            modifier = Modifier.size(16.dp),
+                                            Icons.Default.Edit,
+                                            contentDescription = "Edit Shortcut",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
-                                }
 
-                                Spacer(Modifier.width(6.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = key.displayLabel(settings.globalTmuxPrefix),
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
-                                        color = if (key.enabled) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                    Switch(
+                                        checked = shortcut.enabled,
+                                        onCheckedChange = { enabled ->
+                                            val updated = ExtraKeyListEditor.upsert(
+                                                localOrderedKeys,
+                                                shortcut.copy(enabled = enabled),
+                                            )
+                                            localOrderedKeys = updated
+                                            onReplaceExtraKeys(updated)
                                         },
                                     )
-                                    Text(
-                                        text = describeAction(key.action),
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
 
-                                IconButton(
-                                    onClick = {
-                                        editingShortcut = key
-                                        showShortcutDialog = true
-                                    },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.Edit,
-                                        contentDescription = "Edit Shortcut",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-
-                                Switch(
-                                    checked = key.enabled,
-                                    onCheckedChange = { enabled ->
-                                        onReplaceExtraKeys(
-                                            ExtraKeyListEditor.upsert(extraKeys, key.copy(enabled = enabled)),
+                                    IconButton(
+                                        onClick = {
+                                            val updated = ExtraKeyListEditor.remove(localOrderedKeys, shortcut.id)
+                                            localOrderedKeys = updated
+                                            onReplaceExtraKeys(updated)
+                                        },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Delete Shortcut",
+                                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(18.dp),
                                         )
-                                    },
-                                )
-
-                                IconButton(
-                                    onClick = {
-                                        onReplaceExtraKeys(ExtraKeyListEditor.remove(extraKeys, key.id))
-                                    },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = "Delete Shortcut",
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -590,14 +677,22 @@ private fun KeyboardBarPreview(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PreviewChip("Ctrl")
-            PreviewChip("Alt")
             buttons.filter { it.enabled }.forEach { button ->
+                val isModifier = button.action == ExtraKeyAction.ModifierCtrl ||
+                    button.action == ExtraKeyAction.ModifierAlt
                 val isAccent = button.action == ExtraKeyAction.TmuxPrefix
                 PreviewChip(
                     label = button.displayLabel(activePrefix),
-                    bg = if (isAccent) Color(0xFF2A3656) else Color(0xFF24273A),
-                    fg = if (isAccent) Color(0xFF89B4FA) else Color(0xFFCDD6F4),
+                    bg = when {
+                        isModifier -> Color(0xFF213626)
+                        isAccent -> Color(0xFF2A3656)
+                        else -> Color(0xFF24273A)
+                    },
+                    fg = when {
+                        isModifier -> Color(0xFFA6E3A1)
+                        isAccent -> Color(0xFF89B4FA)
+                        else -> Color(0xFFCDD6F4)
+                    },
                 )
             }
             PreviewChip("✎", bg = Color(0xFF1E1E2E), fg = Color(0xFFA6ADC8))
@@ -635,6 +730,8 @@ private fun PreviewChip(
 }
 
 private fun describeAction(action: ExtraKeyAction): String = when (action) {
+    ExtraKeyAction.ModifierCtrl -> "Ctrl modifier (tap = 1×, 2× = lock)"
+    ExtraKeyAction.ModifierAlt -> "Alt modifier (tap = 1×, 2× = lock)"
     ExtraKeyAction.TmuxPrefix -> "Active tmux Prefix"
     ExtraKeyAction.WindowJumpPicker -> "Window 0–9 Quick Jump"
     is ExtraKeyAction.TmuxMacro -> "<Prefix> + ${action.key.toSpec()}"
@@ -709,6 +806,8 @@ private fun ShortcutEditorDialog(
     var actionKind by remember(initial) {
         mutableStateOf(
             when (initial?.action) {
+                ExtraKeyAction.ModifierCtrl -> EditorActionKind.MODIFIER_CTRL
+                ExtraKeyAction.ModifierAlt -> EditorActionKind.MODIFIER_ALT
                 is ExtraKeyAction.Chord -> EditorActionKind.CHORD
                 is ExtraKeyAction.TmuxMacro -> EditorActionKind.TMUX_MACRO
                 is ExtraKeyAction.LiteralText -> EditorActionKind.LITERAL
@@ -731,7 +830,10 @@ private fun ShortcutEditorDialog(
     }
     var error by remember { mutableStateOf<String?>(null) }
 
-    val needsPayload = actionKind != EditorActionKind.PREFIX_ONLY && actionKind != EditorActionKind.WINDOW_JUMP
+    val needsPayload = actionKind != EditorActionKind.MODIFIER_CTRL &&
+        actionKind != EditorActionKind.MODIFIER_ALT &&
+        actionKind != EditorActionKind.PREFIX_ONLY &&
+        actionKind != EditorActionKind.WINDOW_JUMP
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -773,6 +875,24 @@ private fun ShortcutEditorDialog(
                         selected = actionKind == EditorActionKind.CHORD,
                         onClick = { actionKind = EditorActionKind.CHORD; error = null },
                         label = { Text("Key / Ctrl / Alt") },
+                    )
+                    FilterChip(
+                        selected = actionKind == EditorActionKind.MODIFIER_CTRL,
+                        onClick = {
+                            actionKind = EditorActionKind.MODIFIER_CTRL
+                            if (label.isBlank()) label = "Ctrl"
+                            error = null
+                        },
+                        label = { Text("Ctrl Mod") },
+                    )
+                    FilterChip(
+                        selected = actionKind == EditorActionKind.MODIFIER_ALT,
+                        onClick = {
+                            actionKind = EditorActionKind.MODIFIER_ALT
+                            if (label.isBlank()) label = "Alt"
+                            error = null
+                        },
+                        label = { Text("Alt Mod") },
                     )
                     FilterChip(
                         selected = actionKind == EditorActionKind.TMUX_MACRO,
@@ -836,6 +956,8 @@ private fun ShortcutEditorDialog(
                 enabled = label.isNotBlank() && (!needsPayload || payload.isNotBlank()),
                 onClick = {
                     val action = when (actionKind) {
+                        EditorActionKind.MODIFIER_CTRL -> ExtraKeyAction.ModifierCtrl
+                        EditorActionKind.MODIFIER_ALT -> ExtraKeyAction.ModifierAlt
                         EditorActionKind.TMUX_MACRO -> {
                             val chord = KeyChord.parse(payload).getOrElse {
                                 error = "Enter a valid key after prefix."

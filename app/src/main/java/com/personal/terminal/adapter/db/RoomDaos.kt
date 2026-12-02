@@ -63,8 +63,8 @@ interface ExtraKeyDao {
     @Query("SELECT COUNT(*) FROM extra_keys")
     suspend fun count(): Int
 
-    @Query("SELECT COUNT(*) FROM extra_keys WHERE barMode != 'UNIFIED'")
-    suspend fun countLegacySplitRows(): Int
+    @Query("SELECT COUNT(*) FROM extra_keys WHERE barMode != :currentMode")
+    suspend fun countOutdatedRows(currentMode: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<ExtraKeyRow>)

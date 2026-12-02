@@ -39,7 +39,12 @@ class TerminalInputDomainTest {
         val pickerBtn = ExtraKeyButton("j", "#", ExtraKeyAction.WindowJumpPicker, 1)
         assertTrue(TmuxInputEncoder.encodeButton(pickerBtn, KeyChord.Ctrl("B")).isEmpty())
 
-        val literalBtn = ExtraKeyButton("l", "gs", ExtraKeyAction.LiteralText("git status\\n"), 2)
+        val ctrlBtn = ExtraKeyButton("c", "Ctrl", ExtraKeyAction.ModifierCtrl, 2)
+        val altBtn = ExtraKeyButton("a", "Alt", ExtraKeyAction.ModifierAlt, 3)
+        assertTrue(TmuxInputEncoder.encodeButton(ctrlBtn, KeyChord.Ctrl("B")).isEmpty())
+        assertTrue(TmuxInputEncoder.encodeButton(altBtn, KeyChord.Ctrl("B")).isEmpty())
+
+        val literalBtn = ExtraKeyButton("l", "gs", ExtraKeyAction.LiteralText("git status\\n"), 4)
         assertArrayEquals(
             "git status\r".toByteArray(),
             TmuxInputEncoder.encodeButton(literalBtn, KeyChord.Ctrl("B")).single(),
@@ -53,6 +58,8 @@ class TerminalInputDomainTest {
         assertEquals(defaults.size, defaults.map { it.id }.toSet().size)
 
         val actions = defaults.map { it.action }
+        assertTrue(ExtraKeyAction.ModifierCtrl in actions)
+        assertTrue(ExtraKeyAction.ModifierAlt in actions)
         assertTrue(ExtraKeyAction.TmuxPrefix in actions)
         assertTrue(ExtraKeyAction.Chord(KeyChord.Ctrl("W")) in actions)
         assertTrue(ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.LEFT)) in actions)
