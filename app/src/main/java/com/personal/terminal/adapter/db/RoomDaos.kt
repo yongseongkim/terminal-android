@@ -54,14 +54,17 @@ interface KnownHostDao {
 
 @Dao
 interface ExtraKeyDao {
-    @Query("SELECT * FROM extra_keys WHERE barMode = :mode ORDER BY orderIndex ASC")
-    fun observeByMode(mode: String): Flow<List<ExtraKeyRow>>
-
-    @Query("SELECT * FROM extra_keys ORDER BY barMode ASC, orderIndex ASC")
+    @Query("SELECT * FROM extra_keys ORDER BY orderIndex ASC")
     fun observeAll(): Flow<List<ExtraKeyRow>>
+
+    @Query("SELECT * FROM extra_keys ORDER BY orderIndex ASC")
+    suspend fun getAllOnce(): List<ExtraKeyRow>
 
     @Query("SELECT COUNT(*) FROM extra_keys")
     suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM extra_keys WHERE barMode != 'UNIFIED'")
+    suspend fun countLegacySplitRows(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<ExtraKeyRow>)

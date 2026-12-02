@@ -35,25 +35,21 @@ import com.personal.terminal.domain.input.ModifierState
 import com.personal.terminal.domain.input.TerminalUiEvent
 import com.personal.terminal.domain.input.TerminalUiState
 import com.personal.terminal.domain.input.TmuxInputEncoder
-import com.personal.terminal.domain.model.BarMode
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.KeyChord
 import com.personal.terminal.domain.model.SpecialKey
 
 /**
- * 자체 상태를 보유하지 않고 TerminalUiState와 TerminalUiEvent로만 동작하는 확장 키 바 UI다.
+ * 자체 상태를 보유하지 않고 TerminalUiState와 단일 단축키 목록으로 동작하는 키보드 상단 단축키 바다.
  */
 @Composable
 fun ExtraKeysBar(
     uiState: TerminalUiState,
-    effectiveBarMode: BarMode,
     activeTmuxPrefix: KeyChord,
-    tmuxKeys: List<ExtraKeyButton>,
-    standardKeys: List<ExtraKeyButton>,
+    extraKeys: List<ExtraKeyButton>,
     onEvent: (TerminalUiEvent) -> Unit,
     onSendChunks: (List<ByteArray>) -> Unit,
-    onPaste: () -> Unit,
     onEditShortcuts: () -> Unit,
     hapticEnabled: Boolean,
     modifier: Modifier = Modifier,
@@ -74,9 +70,7 @@ fun ExtraKeysBar(
         HorizontalDivider(color = Color(0xFF313244), thickness = 1.dp)
 
         // '#' 버튼을 눌렀을 때 펼쳐지는 0~9 tmux 윈도우 직접 이동 줄
-        AnimatedVisibility(
-            visible = effectiveBarMode == BarMode.TMUX && uiState.overlay == ExtraBarOverlay.WindowJumpStrip,
-        ) {
+        AnimatedVisibility(visible = uiState.overlay == ExtraBarOverlay.WindowJumpStrip) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -172,90 +166,55 @@ fun ExtraKeysBar(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val isTmux = effectiveBarMode == BarMode.TMUX
-            KeyChip(
-                label = if (isTmux) "TMUX" else "KEYS",
-                containerColor = if (isTmux) Color(0xFF213626) else Color(0xFF2A3656),
-                contentColor = if (isTmux) Color(0xFFA6E3A1) else Color(0xFF89B4FA),
-                borderColor = if (isTmux) Color(0xFF406A4B) else Color(0xFF455A8E),
-                onClick = {
+            ModifierChip(
+                label = if (uiState.ctrlState == ModifierState.LOCKED) "CTRL●" else "Ctrl",
+                state = uiState.ctrlState,
+                onTap = {
                     haptic()
-                    onEvent(TerminalUiEvent.SwitchBarMode(if (isTmux) BarMode.STANDARD else BarMode.TMUX))
+                    onEvent(TerminalUiEvent.TapCtrl)
+                },
+                onDoubleTap = {
+                    haptic()
+                    onEvent(TerminalUiEvent.DoubleTapCtrl)
+                },
+            )
+            ModifierChip(
+                label = if (uiState.altState == ModifierState.LOCKED) "ALT●" else "Alt",
+                state = uiState.altState,
+                onTap = {
+                    haptic()
+                    onEvent(TerminalUiEvent.TapAlt)
+                },
+                onDoubleTap = {
+                    haptic()
+                    onEvent(TerminalUiEvent.DoubleTapAlt)
                 },
             )
 
-            if (isTmux) {
-                tmuxKeys.filter { it.enabled }.forEach { button ->
-                    val isAccent = button.action == ExtraKeyAction.TmuxPrefix ||
-                        (button.action == ExtraKeyAction.WindowJumpPicker &&
-                            uiState.overlay == ExtraBarOverlay.WindowJumpStrip)
-
-                    KeyChip(
-                        label = button.displayLabel(activeTmuxPrefix),
-                        containerColor = if (isAccent) Color(0xFF2A3656) else Color(0xFF24273A),
-                        contentColor = if (isAccent) Color(0xFF89B4FA) else Color(0xFFCDD6F4),
-                        borderColor = if (isAccent) Color(0xFF4C649B) else Color(0xFF313244),
-                        onClick = {
-                            haptic()
-                            when (val action = button.action) {
-                                ExtraKeyAction.WindowJumpPicker -> onEvent(TerminalUiEvent.ToggleWindowJumpStrip)
-                                else -> {
-                                    if (action is ExtraKeyAction.TmuxMacro && action.key == KeyChord.Literal("[")) {
-                                        onEvent(TerminalUiEvent.EnterCopyMode)
-                                    }
-                                    val chunks = TmuxInputEncoder.encodeButton(button, activeTmuxPrefix)
-                                    if (chunks.isNotEmpty()) onSendChunks(chunks)
-                                }
-                            }
-                        },
-                    )
-                }
-            } else {
-                ModifierChip(
-                    label = if (uiState.ctrlState == ModifierState.LOCKED) "CTRL●" else "Ctrl",
-                    state = uiState.ctrlState,
-                    onTap = {
-                        haptic()
-                        onEvent(TerminalUiEvent.TapCtrl)
-                    },
-                    onDoubleTap = {
-                        haptic()
-                        onEvent(TerminalUiEvent.DoubleTapCtrl)
-                    },
-                )
-                ModifierChip(
-                    label = if (uiState.altState == ModifierState.LOCKED) "ALT●" else "Alt",
-                    state = uiState.altState,
-                    onTap = {
-                        haptic()
-                        onEvent(TerminalUiEvent.TapAlt)
-                    },
-                    onDoubleTap = {
-                        haptic()
-                        onEvent(TerminalUiEvent.DoubleTapAlt)
-                    },
-                )
+            extraKeys.filter { it.enabled }.forEach { button ->
+                val isAccent = button.action == ExtraKeyAction.TmuxPrefix ||
+                    (button.action == ExtraKeyAction.WindowJumpPicker &&
+                        uiState.overlay == ExtraBarOverlay.WindowJumpStrip)
 
                 KeyChip(
-                    label = "Paste",
-                    containerColor = Color(0xFF24273A),
-                    contentColor = Color(0xFFF9E2AF),
+                    label = button.displayLabel(activeTmuxPrefix),
+                    containerColor = if (isAccent) Color(0xFF2A3656) else Color(0xFF24273A),
+                    contentColor = if (isAccent) Color(0xFF89B4FA) else Color(0xFFCDD6F4),
+                    borderColor = if (isAccent) Color(0xFF4C649B) else Color(0xFF313244),
                     onClick = {
                         haptic()
-                        onPaste()
+                        when (val action = button.action) {
+                            ExtraKeyAction.WindowJumpPicker -> onEvent(TerminalUiEvent.ToggleWindowJumpStrip)
+                            else -> {
+                                if (action is ExtraKeyAction.TmuxMacro && action.key == KeyChord.Literal("[")) {
+                                    onEvent(TerminalUiEvent.EnterCopyMode)
+                                }
+                                val chunks = TmuxInputEncoder.encodeButton(button, activeTmuxPrefix)
+                                if (chunks.isNotEmpty()) onSendChunks(chunks)
+                            }
+                        }
                     },
                 )
-
-                standardKeys.filter { it.enabled }.forEach { button ->
-                    KeyChip(
-                        label = button.displayLabel(activeTmuxPrefix),
-                        onClick = {
-                            haptic()
-                            val chunks = TmuxInputEncoder.encodeButton(button, activeTmuxPrefix)
-                            if (chunks.isNotEmpty()) onSendChunks(chunks)
-                        },
-                    )
-                }
             }
 
             KeyChip(

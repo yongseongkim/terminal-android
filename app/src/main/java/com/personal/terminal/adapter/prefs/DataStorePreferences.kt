@@ -25,7 +25,6 @@ class DataStorePreferences(private val context: Context) {
         val KEEP_ALIVE_SEC = intPreferencesKey("keep_alive_sec")
         val TWO_FINGER_SWIPE = stringPreferencesKey("two_finger_swipe")
         val HW_KB_BAR_MODE = stringPreferencesKey("hw_kb_bar_mode")
-        val START_IN_TMUX_BAR = booleanPreferencesKey("start_in_tmux_bar")
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val TMUX_MACRO_DELAY_MS = intPreferencesKey("tmux_macro_delay_ms")
     }
@@ -41,10 +40,12 @@ class DataStorePreferences(private val context: Context) {
             twoFingerSwipeAction = prefs[Keys.TWO_FINGER_SWIPE]?.let {
                 runCatching { TwoFingerSwipeAction.valueOf(it) }.getOrNull()
             } ?: TwoFingerSwipeAction.TMUX_WINDOWS,
-            hardwareKeyboardBarMode = prefs[Keys.HW_KB_BAR_MODE]?.let {
-                runCatching { HardwareKeyboardBarMode.valueOf(it) }.getOrNull()
-            } ?: HardwareKeyboardBarMode.AUTO_HIDE,
-            startInTmuxBar = prefs[Keys.START_IN_TMUX_BAR] ?: true,
+            hardwareKeyboardBarMode = when (val raw = prefs[Keys.HW_KB_BAR_MODE]) {
+                "COMPACT_TMUX" -> HardwareKeyboardBarMode.ALWAYS_SHOW
+                null -> HardwareKeyboardBarMode.AUTO_HIDE
+                else -> runCatching { HardwareKeyboardBarMode.valueOf(raw) }
+                    .getOrDefault(HardwareKeyboardBarMode.AUTO_HIDE)
+            },
             hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
             tmuxMacroDelayMs = (prefs[Keys.TMUX_MACRO_DELAY_MS] ?: TerminalSettings.DEFAULT_TMUX_MACRO_DELAY_MS)
                 .coerceIn(0, 150),
@@ -74,10 +75,6 @@ class DataStorePreferences(private val context: Context) {
 
     suspend fun setHardwareKeyboardBarMode(mode: HardwareKeyboardBarMode) {
         context.dataStore.edit { it[Keys.HW_KB_BAR_MODE] = mode.name }
-    }
-
-    suspend fun setStartInTmuxBar(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.START_IN_TMUX_BAR] = enabled }
     }
 
     suspend fun setHapticFeedback(enabled: Boolean) {

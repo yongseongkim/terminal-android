@@ -2,7 +2,6 @@ package com.personal.terminal.domain.model
 
 enum class HardwareKeyboardBarMode(val label: String) {
     AUTO_HIDE("Auto-Hide"),
-    COMPACT_TMUX("Compact Tmux Strip"),
     ALWAYS_SHOW("Always Show"),
 }
 
@@ -19,7 +18,6 @@ data class TerminalSettings(
     val keepAliveIntervalSec: Int = DEFAULT_KEEP_ALIVE_SEC,
     val twoFingerSwipeAction: TwoFingerSwipeAction = TwoFingerSwipeAction.TMUX_WINDOWS,
     val hardwareKeyboardBarMode: HardwareKeyboardBarMode = HardwareKeyboardBarMode.AUTO_HIDE,
-    val startInTmuxBar: Boolean = true,
     val hapticFeedback: Boolean = true,
     val tmuxMacroDelayMs: Int = DEFAULT_TMUX_MACRO_DELAY_MS,
 ) {

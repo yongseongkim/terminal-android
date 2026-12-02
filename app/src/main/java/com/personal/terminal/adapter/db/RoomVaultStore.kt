@@ -7,7 +7,6 @@ import com.personal.terminal.adapter.db.RoomMappers.toRow
 import com.personal.terminal.adapter.db.RoomMappers.toSummary
 import com.personal.terminal.domain.input.TmuxInputEncoder
 import com.personal.terminal.domain.model.AuthKind
-import com.personal.terminal.domain.model.BarMode
 import com.personal.terminal.domain.model.DecryptedCredential
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.HostProfile
@@ -42,16 +41,26 @@ class RoomVaultStore(
         rows.map { it.toDomain() }
     }
 
-    val allExtraKeys: Flow<List<ExtraKeyButton>> = extraKeyDao.observeAll().map { rows ->
+    val extraKeys: Flow<List<ExtraKeyButton>> = extraKeyDao.observeAll().map { rows ->
         rows.mapNotNull { it.toDomain() }
     }
 
-    fun extraKeys(mode: BarMode): Flow<List<ExtraKeyButton>> =
-        extraKeyDao.observeByMode(mode.name).map { rows -> rows.mapNotNull { it.toDomain() } }
-
     suspend fun ensureDefaultsSeeded() = withContext(Dispatchers.IO) {
-        if (extraKeyDao.count() == 0) {
-            extraKeyDao.upsertAll(TmuxInputEncoder.defaultExtraKeys().map { it.toRow() })
+        when {
+            extraKeyDao.count() == 0 -> {
+                extraKeyDao.upsertAll(TmuxInputEncoder.defaultExtraKeys().map { it.toRow() })
+            }
+            // 기존 TMUX/STANDARD 분할 스키마 행이 남아 있으면 사용자 추가 항목만 보존하고 통합 기본값으로 전환한다.
+            extraKeyDao.countLegacySplitRows() > 0 -> {
+                val customButtons = extraKeyDao.getAllOnce()
+                    .filter { it.id.startsWith("custom_") }
+                    .mapNotNull { it.toDomain() }
+                val defaults = TmuxInputEncoder.defaultExtraKeys()
+                val merged = (defaults + customButtons).mapIndexed { index, button ->
+                    button.copy(orderIndex = index)
+                }
+                extraKeyDao.replaceAll(merged.map { it.toRow() })
+            }
         }
     }
 

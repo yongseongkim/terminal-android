@@ -149,11 +149,6 @@ sealed interface KeyChord {
     }
 }
 
-enum class BarMode {
-    STANDARD,
-    TMUX,
-}
-
 /**
  * 잘못된 버튼 조합을 만들 수 없도록 확장 키 동작을 sealed 타입으로 고정한다.
  */
@@ -167,7 +162,6 @@ sealed interface ExtraKeyAction {
 
 data class ExtraKeyButton(
     val id: String,
-    val barMode: BarMode,
     val label: String,
     val action: ExtraKeyAction,
     val orderIndex: Int,

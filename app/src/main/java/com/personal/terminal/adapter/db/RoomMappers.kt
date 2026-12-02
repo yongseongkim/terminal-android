@@ -1,7 +1,6 @@
 package com.personal.terminal.adapter.db
 
 import com.personal.terminal.domain.model.AuthKind
-import com.personal.terminal.domain.model.BarMode
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.HostAddress
@@ -94,7 +93,6 @@ internal object RoomMappers {
     )
 
     fun ExtraKeyRow.toDomain(): ExtraKeyButton? {
-        val mode = runCatching { BarMode.valueOf(barMode) }.getOrNull() ?: return null
         val action: ExtraKeyAction = when (actionType) {
             "PREFIX_ONLY" -> ExtraKeyAction.TmuxPrefix
             "WINDOW_JUMP_PICKER" -> ExtraKeyAction.WindowJumpPicker
@@ -105,7 +103,6 @@ internal object RoomMappers {
         }
         return ExtraKeyButton(
             id = id,
-            barMode = mode,
             label = label,
             action = action,
             orderIndex = orderIndex,
@@ -123,7 +120,8 @@ internal object RoomMappers {
         }
         return ExtraKeyRow(
             id = id,
-            barMode = barMode.name,
+            // 기존 Room v2 스키마 호환을 위해 컬럼을 유지하되 단일 바 표식으로 통일한다.
+            barMode = UNIFIED_BAR_MODE,
             label = label,
             actionType = typeName,
             payload = payload,
@@ -131,4 +129,6 @@ internal object RoomMappers {
             enabled = enabled,
         )
     }
+
+    private const val UNIFIED_BAR_MODE = "UNIFIED"
 }

@@ -1,6 +1,5 @@
 package com.personal.terminal.domain.input
 
-import com.personal.terminal.domain.model.BarMode
 import com.personal.terminal.domain.model.HardwareKeyboardBarMode
 
 enum class ModifierState {
@@ -27,7 +26,6 @@ sealed interface ExtraBarOverlay {
 }
 
 data class TerminalUiState(
-    val barMode: BarMode,
     val overlay: ExtraBarOverlay = ExtraBarOverlay.None,
     val focusMode: Boolean = false,
     val forceShowExtraBar: Boolean = false,
@@ -42,35 +40,14 @@ data class TerminalUiState(
         forceShowExtraBar -> true
         !hasHardwareKeyboard -> true
         hardwareBarMode == HardwareKeyboardBarMode.ALWAYS_SHOW -> true
-        hardwareBarMode == HardwareKeyboardBarMode.COMPACT_TMUX -> true
         else -> false
-    }
-
-    fun effectiveBarMode(
-        hasHardwareKeyboard: Boolean,
-        hardwareBarMode: HardwareKeyboardBarMode,
-    ): BarMode = if (
-        hasHardwareKeyboard &&
-        hardwareBarMode == HardwareKeyboardBarMode.COMPACT_TMUX &&
-        !forceShowExtraBar
-    ) {
-        BarMode.TMUX
-    } else {
-        barMode
     }
 
     fun shouldShowSoftKeyboard(hasHardwareKeyboard: Boolean): Boolean =
         !hasHardwareKeyboard || forceShowSoftKeyboard
-
-    companion object {
-        fun initial(startInTmuxBar: Boolean): TerminalUiState = TerminalUiState(
-            barMode = if (startInTmuxBar) BarMode.TMUX else BarMode.STANDARD,
-        )
-    }
 }
 
 sealed interface TerminalUiEvent {
-    data class SwitchBarMode(val mode: BarMode) : TerminalUiEvent
     data object ToggleWindowJumpStrip : TerminalUiEvent
     data object EnterCopyMode : TerminalUiEvent
     data object DismissOverlay : TerminalUiEvent
@@ -89,25 +66,13 @@ sealed interface TerminalUiEvent {
  */
 object TerminalUiReducer {
     fun reduce(state: TerminalUiState, event: TerminalUiEvent): TerminalUiState = when (event) {
-        is TerminalUiEvent.SwitchBarMode -> state.copy(
-            barMode = event.mode,
-            overlay = if (event.mode == BarMode.STANDARD && state.overlay == ExtraBarOverlay.WindowJumpStrip) {
+        TerminalUiEvent.ToggleWindowJumpStrip -> state.copy(
+            overlay = if (state.overlay == ExtraBarOverlay.WindowJumpStrip) {
                 ExtraBarOverlay.None
             } else {
-                state.overlay
+                ExtraBarOverlay.WindowJumpStrip
             },
         )
-        TerminalUiEvent.ToggleWindowJumpStrip -> if (state.barMode != BarMode.TMUX) {
-            state
-        } else {
-            state.copy(
-                overlay = if (state.overlay == ExtraBarOverlay.WindowJumpStrip) {
-                    ExtraBarOverlay.None
-                } else {
-                    ExtraBarOverlay.WindowJumpStrip
-                },
-            )
-        }
         TerminalUiEvent.EnterCopyMode -> state.copy(overlay = ExtraBarOverlay.CopyModeControls)
         TerminalUiEvent.DismissOverlay -> state.copy(overlay = ExtraBarOverlay.None)
         is TerminalUiEvent.SetFocusMode -> state.copy(focusMode = event.enabled)

@@ -1,10 +1,10 @@
 package com.personal.terminal.domain.input
 
-import com.personal.terminal.domain.model.BarMode
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.HardwareKeyboardBarMode
 import com.personal.terminal.domain.model.KeyChord
+import com.personal.terminal.domain.model.SpecialKey
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,16 +30,16 @@ class TerminalInputDomainTest {
 
     @Test
     fun encoderHandlesAllExtraKeyActionVariantsWithoutRawStrings() {
-        val prefixBtn = ExtraKeyButton("p", BarMode.TMUX, "^B", ExtraKeyAction.TmuxPrefix, 0)
+        val prefixBtn = ExtraKeyButton("p", "^B", ExtraKeyAction.TmuxPrefix, 0)
         assertArrayEquals(
             byteArrayOf(0x18),
             TmuxInputEncoder.encodeButton(prefixBtn, KeyChord.Ctrl("X")).single(),
         )
 
-        val pickerBtn = ExtraKeyButton("j", BarMode.TMUX, "#", ExtraKeyAction.WindowJumpPicker, 1)
+        val pickerBtn = ExtraKeyButton("j", "#", ExtraKeyAction.WindowJumpPicker, 1)
         assertTrue(TmuxInputEncoder.encodeButton(pickerBtn, KeyChord.Ctrl("B")).isEmpty())
 
-        val literalBtn = ExtraKeyButton("l", BarMode.STANDARD, "gs", ExtraKeyAction.LiteralText("git status\\n"), 2)
+        val literalBtn = ExtraKeyButton("l", "gs", ExtraKeyAction.LiteralText("git status\\n"), 2)
         assertArrayEquals(
             "git status\r".toByteArray(),
             TmuxInputEncoder.encodeButton(literalBtn, KeyChord.Ctrl("B")).single(),
@@ -47,9 +47,23 @@ class TerminalInputDomainTest {
     }
 
     @Test
-    fun uiReducerPreventsSimultaneousOverlaysAndClearsJumpStripOnModeSwitch() {
-        var state = TerminalUiState.initial(startInTmuxBar = true)
-        assertEquals(BarMode.TMUX, state.barMode)
+    fun defaultExtraKeysUnifyEssentialChordsArrowsAndTmuxMacrosInSingleContiguousList() {
+        val defaults = TmuxInputEncoder.defaultExtraKeys()
+        assertEquals(defaults.indices.toList(), defaults.map { it.orderIndex })
+        assertEquals(defaults.size, defaults.map { it.id }.toSet().size)
+
+        val actions = defaults.map { it.action }
+        assertTrue(ExtraKeyAction.TmuxPrefix in actions)
+        assertTrue(ExtraKeyAction.Chord(KeyChord.Ctrl("W")) in actions)
+        assertTrue(ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.LEFT)) in actions)
+        assertTrue(ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.RIGHT)) in actions)
+        assertTrue(ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.UP)) in actions)
+        assertTrue(ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.DOWN)) in actions)
+    }
+
+    @Test
+    fun uiReducerPreventsSimultaneousOverlays() {
+        var state = TerminalUiState()
         assertEquals(ExtraBarOverlay.None, state.overlay)
 
         state = TerminalUiReducer.reduce(state, TerminalUiEvent.ToggleWindowJumpStrip)
@@ -62,15 +76,14 @@ class TerminalInputDomainTest {
         state = TerminalUiReducer.reduce(state, TerminalUiEvent.ToggleWindowJumpStrip)
         assertEquals(ExtraBarOverlay.WindowJumpStrip, state.overlay)
 
-        // 표준 키 바로 전환하면 tmux 전용 0~9 오버레이가 자동으로 닫힌다.
-        state = TerminalUiReducer.reduce(state, TerminalUiEvent.SwitchBarMode(BarMode.STANDARD))
-        assertEquals(BarMode.STANDARD, state.barMode)
+        // 0~9 오버레이가 열린 상태에서 다시 토글하면 닫힌다.
+        state = TerminalUiReducer.reduce(state, TerminalUiEvent.ToggleWindowJumpStrip)
         assertEquals(ExtraBarOverlay.None, state.overlay)
     }
 
     @Test
     fun uiReducerTransitionsModifierStatesForOneShotAndLockedModes() {
-        var state = TerminalUiState.initial(startInTmuxBar = false)
+        var state = TerminalUiState()
 
         state = TerminalUiReducer.reduce(state, TerminalUiEvent.TapCtrl)
         assertEquals(ModifierState.ARMED, state.ctrlState)
@@ -92,15 +105,12 @@ class TerminalInputDomainTest {
     }
 
     @Test
-    fun uiStateComputesHardwareKeyboardBarVisibilityAndMode() {
-        val state = TerminalUiState.initial(startInTmuxBar = false)
+    fun uiStateComputesHardwareKeyboardBarVisibility() {
+        val state = TerminalUiState()
 
         assertFalse(state.shouldShowExtraBar(hasHardwareKeyboard = true, HardwareKeyboardBarMode.AUTO_HIDE))
-        assertTrue(state.shouldShowExtraBar(hasHardwareKeyboard = true, HardwareKeyboardBarMode.COMPACT_TMUX))
-        assertEquals(
-            BarMode.TMUX,
-            state.effectiveBarMode(hasHardwareKeyboard = true, HardwareKeyboardBarMode.COMPACT_TMUX),
-        )
+        assertTrue(state.shouldShowExtraBar(hasHardwareKeyboard = true, HardwareKeyboardBarMode.ALWAYS_SHOW))
+        assertTrue(state.shouldShowExtraBar(hasHardwareKeyboard = false, HardwareKeyboardBarMode.AUTO_HIDE))
         assertFalse(state.shouldShowSoftKeyboard(hasHardwareKeyboard = true))
 
         val forced = TerminalUiReducer.reduce(state, TerminalUiEvent.ToggleExtraBarOverride)

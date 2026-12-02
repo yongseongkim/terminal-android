@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Keyboard
@@ -91,8 +92,7 @@ fun TerminalScreen(
     sessions: List<SshSessionController>,
     activeSessionId: String?,
     settings: TerminalSettings,
-    tmuxKeys: List<ExtraKeyButton>,
-    standardKeys: List<ExtraKeyButton>,
+    extraKeys: List<ExtraKeyButton>,
     onSelectSession: (String) -> Unit,
     onCloseSession: (String) -> Unit,
     onCycleSession: (Int) -> Unit,
@@ -123,9 +123,7 @@ fun TerminalScreen(
         activeSession.host.tmuxPrefixOverride ?: settings.globalTmuxPrefix
     }
 
-    var uiState by remember(settings.startInTmuxBar) {
-        mutableStateOf(TerminalUiState.initial(settings.startInTmuxBar))
-    }
+    var uiState by remember { mutableStateOf(TerminalUiState()) }
     fun dispatch(event: TerminalUiEvent) {
         uiState = TerminalUiReducer.reduce(uiState, event)
     }
@@ -144,7 +142,6 @@ fun TerminalScreen(
     }
 
     val showExtraBar = uiState.shouldShowExtraBar(hasHardwareKeyboard, settings.hardwareKeyboardBarMode)
-    val effectiveBarMode = uiState.effectiveBarMode(hasHardwareKeyboard, settings.hardwareKeyboardBarMode)
     val swipeThresholdPx = with(density) { 72.dp.toPx() }
 
     Column(
@@ -161,6 +158,13 @@ fun TerminalScreen(
                 onSelect = onSelectSession,
                 onClose = onCloseSession,
                 onBackToHosts = onBackToHosts,
+                onPaste = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                    if (!text.isNullOrEmpty()) {
+                        activeSession.sendBytes(text.toByteArray(Charsets.UTF_8))
+                    }
+                },
                 onToggleExtraBar = { dispatch(TerminalUiEvent.ToggleExtraBarOverride) },
                 onToggleSoftKeyboard = { dispatch(TerminalUiEvent.ToggleSoftKeyboardOverride) },
                 onEnterFocusMode = { dispatch(TerminalUiEvent.SetFocusMode(true)) },
@@ -319,20 +323,11 @@ fun TerminalScreen(
         AnimatedVisibility(visible = showExtraBar) {
             ExtraKeysBar(
                 uiState = uiState,
-                effectiveBarMode = effectiveBarMode,
                 activeTmuxPrefix = activeTmuxPrefix,
-                tmuxKeys = tmuxKeys,
-                standardKeys = standardKeys,
+                extraKeys = extraKeys,
                 onEvent = ::dispatch,
                 onSendChunks = { chunks ->
                     activeSession.sendChunks(chunks, settings.tmuxMacroDelayMs.toLong())
-                },
-                onPaste = {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-                    if (!text.isNullOrEmpty()) {
-                        activeSession.sendBytes(text.toByteArray(Charsets.UTF_8))
-                    }
                 },
                 onEditShortcuts = onOpenShortcutSettings,
                 hapticEnabled = settings.hapticFeedback,
@@ -357,6 +352,7 @@ private fun SessionTabStrip(
     onSelect: (String) -> Unit,
     onClose: (String) -> Unit,
     onBackToHosts: () -> Unit,
+    onPaste: () -> Unit,
     onToggleExtraBar: () -> Unit,
     onToggleSoftKeyboard: () -> Unit,
     onEnterFocusMode: () -> Unit,
@@ -447,6 +443,15 @@ private fun SessionTabStrip(
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
+
+        IconButton(onClick = onPaste, modifier = Modifier.size(34.dp)) {
+            Icon(
+                Icons.Default.ContentPaste,
+                contentDescription = "Paste Clipboard",
+                tint = Color(0xFFF9E2AF),
+                modifier = Modifier.size(17.dp),
+            )
         }
 
         if (hasHardwareKeyboard) {

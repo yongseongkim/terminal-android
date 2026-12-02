@@ -28,7 +28,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.personal.terminal.AppContainer
-import com.personal.terminal.domain.model.BarMode
 import com.personal.terminal.domain.model.TerminalSettings
 import com.personal.terminal.ui.hosts.HostsScreen
 import com.personal.terminal.ui.keychain.KeychainScreen
@@ -66,9 +65,7 @@ fun TerminalRoot(
     val hosts by container.vaultStore.hosts.collectAsState(initial = emptyList())
     val identities by container.vaultStore.identities.collectAsState(initial = emptyList())
     val knownHosts by container.vaultStore.knownHosts.collectAsState(initial = emptyList())
-    val allExtraKeys by container.vaultStore.allExtraKeys.collectAsState(initial = emptyList())
-    val tmuxKeys by container.vaultStore.extraKeys(BarMode.TMUX).collectAsState(initial = emptyList())
-    val standardKeys by container.vaultStore.extraKeys(BarMode.STANDARD).collectAsState(initial = emptyList())
+    val extraKeys by container.vaultStore.extraKeys.collectAsState(initial = emptyList())
     val settings by container.preferences.settingsFlow.collectAsState(initial = TerminalSettings())
 
     val sessions by container.sessionManager.sessions.collectAsState()
@@ -202,7 +199,7 @@ fun TerminalRoot(
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         settings = settings,
-                        extraKeys = allExtraKeys,
+                        extraKeys = extraKeys,
                         knownHosts = knownHosts,
                         onSetTmuxPrefix = { prefix ->
                             scope.launch { container.preferences.setGlobalTmuxPrefix(prefix) }
@@ -221,9 +218,6 @@ fun TerminalRoot(
                         },
                         onSetHardwareBarMode = { mode ->
                             scope.launch { container.preferences.setHardwareKeyboardBarMode(mode) }
-                        },
-                        onSetStartInTmuxBar = { enabled ->
-                            scope.launch { container.preferences.setStartInTmuxBar(enabled) }
                         },
                         onSetHapticFeedback = { enabled ->
                             scope.launch { container.preferences.setHapticFeedback(enabled) }
@@ -245,8 +239,7 @@ fun TerminalRoot(
                         sessions = sessions,
                         activeSessionId = activeSessionId,
                         settings = settings,
-                        tmuxKeys = tmuxKeys,
-                        standardKeys = standardKeys,
+                        extraKeys = extraKeys,
                         onSelectSession = { container.sessionManager.selectSession(it) },
                         onCloseSession = { id ->
                             container.sessionManager.closeSession(id)

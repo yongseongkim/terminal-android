@@ -176,7 +176,7 @@
   - 로컬 스크롤백 버퍼는 최대 `1000줄`을 유지한다.
 - 복사·붙여넣기:
   - 터미널 화면을 길게 누르면 돋보기와 선택 핸들이 열려 텍스트를 선택하고 복사할 수 있다.
-  - 표준 확장 키 바의 `Paste` 버튼은 클립보드 텍스트를 UTF-8 바이트로 현재 SSH 스트림에 전송한다.
+  - 터미널 상단 탭 바의 붙여넣기 버튼은 클립보드 텍스트를 UTF-8 바이트로 현재 SSH 스트림에 전송한다.
   - 브래킷 붙여넣기와 URL 탭 열기는 Phase 2에서 추가한다.
 - 테마와 글꼴(`TerminalThemes`):
   - `Catppuccin Mocha`(기본값), `Tokyo Night`, `Dracula`, `Gruvbox Dark`, `One Dark`, `OLED Black` 6종을 제공한다.
@@ -191,46 +191,29 @@
   - 사용자 지정 입력창에 임의의 `CTRL+<키>` 또는 `ALT+<키>` 표기를 입력해 적용할 수 있다.
 - 모든 `tmux` 매크로 버튼은 `TmuxInputEncoder`로 현재 활성 프리픽스 바이트와 동작 키 바이트를 생성해 `tmuxMacroDelayMs`(기본 `15ms`) 간격으로 전송한다.
 
-#### B. 이중 모드 확장 키 바(`ExtraKeysBar` + `TerminalUiReducer`)
-소프트 키보드 바로 위에 높이 `44dp`의 가로 스크롤 바를 배치한다.
+#### B. 통합 단축키 바(`ExtraKeysBar` + `TerminalUiReducer`)
+소프트 키보드 바로 위에 높이 `44dp`의 단일 가로 스크롤 단축키 바를 배치한다.
+`tmux` 단축키와 일반 편집·방향키를 별도 모드로 나누지 않고 하나의 정렬 가능한 목록으로 통합해 모드 전환 없이 바로 누를 수 있게 한다.
 `ExtraKeysBar`는 자체 상태를 갖지 않으며 모든 전이를 `TerminalUiReducer`에 위임한다.
 오버레이(`WindowJumpStrip`, `CopyModeControls`)는 `ExtraBarOverlay` sealed 타입으로 한 번에 하나만 열릴 수 있다.
 
-모드 1 — 표준 키 바(`KEYS`):
-
 | 구역 | 기본 키와 동작 |
 | :--- | :--- |
-| 모드 전환 | `KEYS` 버튼(누르면 `TMUX` 바로 전환) |
 | 고정 수정자 | `Ctrl`, `Alt`(한 번 탭하면 `ARMED`로 1회 적용 후 해제, 두 번 탭하면 `LOCKED`로 다시 탭할 때까지 유지) |
-| 클립보드 | `Paste`(클립보드 텍스트 전송) |
-| 특수 키·단축키 | `Esc`, `Tab`, `^C`, `^D`, `^X`, `←`, `↓`, `↑`, `→`, `/`, `-`, `|`, `~`, `Home`, `End`, `PgUp`, `PgDn` |
-
-모드 2 — 윈도우 중심 `tmux` 빠른 바(`TMUX`, 기본 시작 모드):
-
-| 우선순위 | 버튼 | 기본 라벨 | 전송 시퀀스 | 용도 |
-| :--- | :--- | :--- | :--- | :--- |
-| 기본 노출 | 모드 전환 | `TMUX` | — | 표준 키 바로 전환 |
-| 기본 노출 | 프리픽스 | `^B`(설정에 따라 변경) | `<Prefix>` | 설정된 프리픽스를 한 번에 전송 |
-| 기본 노출 | 이전 윈도우 | `Win ◀` | `<Prefix> p` | 이전 작업 윈도우로 이동 |
-| 기본 노출 | 다음 윈도우 | `Win ▶` | `<Prefix> n` | 다음 작업 윈도우로 이동 |
-| 기본 노출 | 직전 윈도우 | `Last ⇄` | `<Prefix> l` | 두 작업 윈도우 사이를 즉시 왕복 |
-| 기본 노출 | 윈도우 목록 | `Wins` | `<Prefix> w` | `tmux` 대화형 윈도우 선택기 열기 |
-| 기본 노출 | 번호 이동 | `#` | `<Prefix> 0`~`9` | 위쪽에 `0~9` 숫자 줄을 펼쳐 원하는 윈도우로 이동 |
-| 기본 노출 | 새 윈도우 | `Win +` | `<Prefix> c` | 새 작업 윈도우 생성 |
-| 기본 노출 | 이름 변경 | `Rename` | `<Prefix> ,` | 현재 윈도우 이름 변경 |
-| 스크롤 노출 | 복사/스크롤 | `Scroll` | `<Prefix> [` | 복사·스크롤 모드 진입(`PgUp`, `PgDn`, `Exit (q)` 보조 바 표시) |
-| 스크롤 노출 | 세션 분리 | `Detach` | `<Prefix> d` | `tmux` 세션 안전 분리 |
-| 스크롤 노출 | 패인 조작 | `Zoom`, `Split \|`, `Split —`, `Pane ↻` | `<Prefix> z`, `%`, `"`, `o` | 필요 시 가로 스크롤해 사용하거나 설정에서 숨김 |
+| 핵심 편집·방향키(기본 앞쪽 배치) | `Esc`, `Tab`, `^B`(활성 `tmux` 프리픽스), `^W`, `^C`, `←`, `↓`, `↑`, `→` |
+| `tmux` 윈도우 조작 | `Win ◀`(`<Prefix> p`), `Win ▶`(`<Prefix> n`), `Wins`(`<Prefix> w`), `#`(`0~9` 번호 이동 줄), `Win +`(`<Prefix> c`), `Scroll`(`<Prefix> [`, 보조 바 표시) |
+| 보조 특수키·패인 조작(스크롤 노출) | `^D`, `/`, `-`, `\|`, `~`, `Home`, `End`, `PgUp`, `PgDn`, `Detach`, `Zoom`, `Split \|`, `Split —`, `Last ⇄`, `Rename` |
+| 빠른 편집 | 오른쪽 끝 `✎` 버튼(SSH 세션을 유지한 채 설정의 단축키 편집기로 이동) |
 
 #### C. 사용자 지정 단축키
-- 설정 화면의 `Keyboard Shortcuts Bar`에서 `tmux Bar`와 `Standard Bar` 탭을 전환하며 키보드 위 바의 실시간 미리보기를 확인한다.
-- 모든 버튼(기본 버튼 포함)을 `↑`/`↓`로 순서 변경(`ExtraKeyListEditor`), `✎` 버튼으로 라벨·동작·바 모드 제자리 편집, 스위치로 표시 토글, 삭제 및 기본값 초기화할 수 있다.
-- 터미널 화면 확장 키 바 오른쪽 끝의 `✎` 버튼으로 SSH 세션을 유지한 채 설정 화면으로 바로 이동할 수 있다.
+- 설정 화면의 `Keyboard Shortcuts`에서 키보드 위 바의 실시간 미리보기를 확인하며 단일 단축키 목록을 직접 관리한다.
+- 모든 버튼(기본 버튼 포함)을 `↑`/`↓`로 순서 변경(`ExtraKeyListEditor`), `✎` 버튼으로 라벨·동작 제자리 편집, 스위치로 표시 토글, 삭제 및 기본값 초기화할 수 있다.
+- 단축키 추가·편집 대화상자에는 `^B`, `^W`, `^C`, `^D`, `^L`, `^R`, `^Z`, `Esc`, `Tab`, `←`, `↓`, `↑`, `→`, `Home`, `End`, `PgUp`, `PgDn` 원탭 프리셋을 제공한다.
 - 추가·편집 버튼은 다음 `ExtraKeyAction` 유형을 지원한다.
-  1. `TmuxMacro(key)`: 활성 `<Prefix>` 뒤에 지정한 키 전송(예: `r`, `|`, `-`).
-  2. `Chord(chord)`: `CTRL+X`, `ALT+N`, `ESC` 같은 조합·특수 키 전송.
+  1. `Chord(chord)`: `CTRL+W`, `ALT+N`, `LEFT`, `ESC` 같은 조합·특수 키 전송.
+  2. `TmuxMacro(key)`: 활성 `<Prefix>` 뒤에 지정한 키 전송(예: `r`, `|`, `-`).
   3. `LiteralText(text)`: 일반 문자열 전송(`\n`은 캐리지 리턴 `\r`로 변환).
-  4. `TmuxPrefix` / `WindowJumpPicker`: `tmux` 바에서 활성 프리픽스 전송 또는 `0~9` 번호 이동 줄 열기.
+  4. `TmuxPrefix` / `WindowJumpPicker`: 활성 프리픽스 전송 또는 `0~9` 번호 이동 줄 열기.
 
 #### D. 터치 제스처
 1. 두 손가락 가로 스와이프(`TwoFingerSwipeClassifier`, 기본값: `tmux` 윈도우 전환)
@@ -248,7 +231,7 @@
 - 소프트 키보드 및 바 동작:
   - 외장 키보드가 연결되면 `TerminalUiState.shouldShowSoftKeyboard`가 소프트 키보드를 자동으로 숨긴다.
   - 상단 탭 바의 키보드 아이콘으로 필요 시 확장 키 바를 수동으로 켜고 끌 수 있다.
-  - 외장 키보드 연결 시 확장 키 바 동작은 설정에서 `Auto-Hide`(기본값), `Compact Tmux Strip`, `Always Show` 중 선택한다.
+  - 외장 키보드 연결 시 확장 키 바 동작은 설정에서 `Auto-Hide`(기본값) 또는 `Always Show` 중 선택한다.
 - 제약: `Alt+Tab`이나 `Meta` 같은 Android 시스템 단축키는 OS가 앱보다 먼저 가로채므로 앱에서 재정의할 수 없다.
 
 ### 4.6 Phase 2 예정 기능
@@ -268,7 +251,7 @@
 
 ```text
 ┌────────────────────────────────────────────────────────┐
-│ [←] [● dev-server ×] [● home-lab ×] [+]      [⌨] [⛶]  │  ← SessionTabStrip (포커스 모드에서 숨김)
+│ [←] [● dev-server ×] [● home-lab ×] [+]  [📋] [⌨] [⛶] │  ← SessionTabStrip (포커스 모드에서 숨김)
 ├────────────────────────────────────────────────────────┤
 │                                                        │
 │  user@dev-server:~/app$ ./gradlew test                 │
@@ -282,7 +265,7 @@
 │                                                        │
 │  [0] 0:build*  1:api  2:logs  3:db   dev-server 11:40  │  ← tmux 상태 표시줄
 ├────────────────────────────────────────────────────────┤
-│ [TMUX] [^B] [Win ◀] [Win ▶] [Last ⇄] [Wins] [#] [Win+] │  ← ExtraKeysBar (TMUX 모드)
+│ [Ctrl] [Alt] [Esc] [Tab] [^B] [^W] [^C] [←] [↓] [↑] [→]│  ← ExtraKeysBar (통합 단축키 바)
 ├────────────────────────────────────────────────────────┤
 │  q  w  e  r  t  y  u  i  o  p                          │
 │   a  s  d  f  g  h  j  k  l                            │  ← Android 소프트 키보드
@@ -335,7 +318,6 @@ KnownHostRecord(
 
 ExtraKeyButton(
     id: String,
-    barMode: BarMode,              // STANDARD | TMUX
     label: String,
     action: ExtraKeyAction,        // TmuxPrefix | TmuxMacro(KeyChord) | WindowJumpPicker | Chord(KeyChord) | LiteralText(String)
     orderIndex: Int,

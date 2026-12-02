@@ -1,6 +1,5 @@
 package com.personal.terminal.domain.input
 
-import com.personal.terminal.domain.model.BarMode
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.KeyChord
@@ -39,46 +38,45 @@ object TmuxInputEncoder {
         }
 
     /**
-     * 윈도우 전환 중심의 기본 tmux 빠른 바와 표준 확장 키 목록을 생성한다.
+     * 자주 쓰는 편집·방향키와 tmux 단축키를 하나의 통합 목록으로 생성한다.
      */
-    fun defaultExtraKeys(): List<ExtraKeyButton> {
-        val tmuxKeys = listOf(
-            ExtraKeyButton("tmux_prefix", BarMode.TMUX, "^B", ExtraKeyAction.TmuxPrefix, 0),
-            ExtraKeyButton("tmux_prev", BarMode.TMUX, "Win ◀", ExtraKeyAction.TmuxMacro(KeyChord.Literal("p")), 1),
-            ExtraKeyButton("tmux_next", BarMode.TMUX, "Win ▶", ExtraKeyAction.TmuxMacro(KeyChord.Literal("n")), 2),
-            ExtraKeyButton("tmux_last", BarMode.TMUX, "Last ⇄", ExtraKeyAction.TmuxMacro(KeyChord.Literal("l")), 3),
-            ExtraKeyButton("tmux_list", BarMode.TMUX, "Wins", ExtraKeyAction.TmuxMacro(KeyChord.Literal("w")), 4),
-            ExtraKeyButton("tmux_jump", BarMode.TMUX, "#", ExtraKeyAction.WindowJumpPicker, 5),
-            ExtraKeyButton("tmux_new", BarMode.TMUX, "Win +", ExtraKeyAction.TmuxMacro(KeyChord.Literal("c")), 6),
-            ExtraKeyButton("tmux_rename", BarMode.TMUX, "Rename", ExtraKeyAction.TmuxMacro(KeyChord.Literal(",")), 7),
-            ExtraKeyButton("tmux_scroll", BarMode.TMUX, "Scroll", ExtraKeyAction.TmuxMacro(KeyChord.Literal("[")), 8),
-            ExtraKeyButton("tmux_detach", BarMode.TMUX, "Detach", ExtraKeyAction.TmuxMacro(KeyChord.Literal("d")), 9),
-            ExtraKeyButton("tmux_zoom", BarMode.TMUX, "Zoom", ExtraKeyAction.TmuxMacro(KeyChord.Literal("z")), 10),
-            ExtraKeyButton("tmux_split_v", BarMode.TMUX, "Split |", ExtraKeyAction.TmuxMacro(KeyChord.Literal("%")), 11),
-            ExtraKeyButton("tmux_split_h", BarMode.TMUX, "Split —", ExtraKeyAction.TmuxMacro(KeyChord.Literal("\"")), 12),
-            ExtraKeyButton("tmux_pane", BarMode.TMUX, "Pane ↻", ExtraKeyAction.TmuxMacro(KeyChord.Literal("o")), 13),
+    fun defaultExtraKeys(): List<ExtraKeyButton> = listOf(
+        Triple("key_esc", "Esc", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.ESC))),
+        Triple("key_tab", "Tab", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.TAB))),
+        Triple("key_tmux_prefix", "^B", ExtraKeyAction.TmuxPrefix),
+        Triple("key_ctrl_w", "^W", ExtraKeyAction.Chord(KeyChord.Ctrl("W"))),
+        Triple("key_ctrl_c", "^C", ExtraKeyAction.Chord(KeyChord.Ctrl("C"))),
+        Triple("key_left", "←", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.LEFT))),
+        Triple("key_down", "↓", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.DOWN))),
+        Triple("key_up", "↑", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.UP))),
+        Triple("key_right", "→", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.RIGHT))),
+        Triple("key_tmux_prev", "Win ◀", ExtraKeyAction.TmuxMacro(KeyChord.Literal("p"))),
+        Triple("key_tmux_next", "Win ▶", ExtraKeyAction.TmuxMacro(KeyChord.Literal("n"))),
+        Triple("key_tmux_list", "Wins", ExtraKeyAction.TmuxMacro(KeyChord.Literal("w"))),
+        Triple("key_tmux_jump", "#", ExtraKeyAction.WindowJumpPicker),
+        Triple("key_tmux_new", "Win +", ExtraKeyAction.TmuxMacro(KeyChord.Literal("c"))),
+        Triple("key_tmux_scroll", "Scroll", ExtraKeyAction.TmuxMacro(KeyChord.Literal("["))),
+        Triple("key_ctrl_d", "^D", ExtraKeyAction.Chord(KeyChord.Ctrl("D"))),
+        Triple("key_slash", "/", ExtraKeyAction.LiteralText("/")),
+        Triple("key_dash", "-", ExtraKeyAction.LiteralText("-")),
+        Triple("key_pipe", "|", ExtraKeyAction.LiteralText("|")),
+        Triple("key_tilde", "~", ExtraKeyAction.LiteralText("~")),
+        Triple("key_home", "Home", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.HOME))),
+        Triple("key_end", "End", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.END))),
+        Triple("key_pgup", "PgUp", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.PGUP))),
+        Triple("key_pgdn", "PgDn", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.PGDN))),
+        Triple("key_tmux_detach", "Detach", ExtraKeyAction.TmuxMacro(KeyChord.Literal("d"))),
+        Triple("key_tmux_zoom", "Zoom", ExtraKeyAction.TmuxMacro(KeyChord.Literal("z"))),
+        Triple("key_tmux_split_v", "Split |", ExtraKeyAction.TmuxMacro(KeyChord.Literal("%"))),
+        Triple("key_tmux_split_h", "Split —", ExtraKeyAction.TmuxMacro(KeyChord.Literal("\""))),
+        Triple("key_tmux_last", "Last ⇄", ExtraKeyAction.TmuxMacro(KeyChord.Literal("l"))),
+        Triple("key_tmux_rename", "Rename", ExtraKeyAction.TmuxMacro(KeyChord.Literal(","))),
+    ).mapIndexed { index, (id, label, action) ->
+        ExtraKeyButton(
+            id = id,
+            label = label,
+            action = action,
+            orderIndex = index,
         )
-
-        val standardKeys = listOf(
-            ExtraKeyButton("std_esc", BarMode.STANDARD, "Esc", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.ESC)), 0),
-            ExtraKeyButton("std_tab", BarMode.STANDARD, "Tab", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.TAB)), 1),
-            ExtraKeyButton("std_ctrl_c", BarMode.STANDARD, "^C", ExtraKeyAction.Chord(KeyChord.Ctrl("C")), 2),
-            ExtraKeyButton("std_ctrl_d", BarMode.STANDARD, "^D", ExtraKeyAction.Chord(KeyChord.Ctrl("D")), 3),
-            ExtraKeyButton("std_ctrl_x", BarMode.STANDARD, "^X", ExtraKeyAction.Chord(KeyChord.Ctrl("X")), 4),
-            ExtraKeyButton("std_left", BarMode.STANDARD, "←", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.LEFT)), 5),
-            ExtraKeyButton("std_down", BarMode.STANDARD, "↓", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.DOWN)), 6),
-            ExtraKeyButton("std_up", BarMode.STANDARD, "↑", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.UP)), 7),
-            ExtraKeyButton("std_right", BarMode.STANDARD, "→", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.RIGHT)), 8),
-            ExtraKeyButton("std_slash", BarMode.STANDARD, "/", ExtraKeyAction.LiteralText("/"), 9),
-            ExtraKeyButton("std_dash", BarMode.STANDARD, "-", ExtraKeyAction.LiteralText("-"), 10),
-            ExtraKeyButton("std_pipe", BarMode.STANDARD, "|", ExtraKeyAction.LiteralText("|"), 11),
-            ExtraKeyButton("std_tilde", BarMode.STANDARD, "~", ExtraKeyAction.LiteralText("~"), 12),
-            ExtraKeyButton("std_home", BarMode.STANDARD, "Home", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.HOME)), 13),
-            ExtraKeyButton("std_end", BarMode.STANDARD, "End", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.END)), 14),
-            ExtraKeyButton("std_pgup", BarMode.STANDARD, "PgUp", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.PGUP)), 15),
-            ExtraKeyButton("std_pgdn", BarMode.STANDARD, "PgDn", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.PGDN)), 16),
-        )
-
-        return tmuxKeys + standardKeys
     }
 }
