@@ -54,6 +54,7 @@ fun ExtraKeysBar(
     onEvent: (TerminalUiEvent) -> Unit,
     onSendChunks: (List<ByteArray>) -> Unit,
     onPaste: () -> Unit,
+    onEditShortcuts: () -> Unit,
     hapticEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -256,6 +257,17 @@ fun ExtraKeysBar(
                     )
                 }
             }
+
+            KeyChip(
+                label = "✎",
+                containerColor = Color(0xFF1E1E2E),
+                contentColor = Color(0xFFA6ADC8),
+                borderColor = Color(0xFF313244),
+                onClick = {
+                    haptic()
+                    onEditShortcuts()
+                },
+            )
         }
     }
 }

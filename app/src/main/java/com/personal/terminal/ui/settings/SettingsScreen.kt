@@ -1,8 +1,10 @@
 package com.personal.terminal.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,16 +15,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.personal.terminal.domain.input.ExtraKeyListEditor
 import com.personal.terminal.domain.model.BarMode
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
@@ -66,10 +76,12 @@ import com.personal.terminal.domain.model.TwoFingerSwipeAction
 import com.personal.terminal.ui.theme.TerminalThemes
 import kotlin.math.roundToInt
 
-private enum class CustomActionKind {
+private enum class EditorActionKind {
     TMUX_MACRO,
     CHORD,
     LITERAL,
+    PREFIX_ONLY,
+    WINDOW_JUMP,
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -85,9 +97,7 @@ fun SettingsScreen(
     onSetHardwareBarMode: (HardwareKeyboardBarMode) -> Unit,
     onSetStartInTmuxBar: (Boolean) -> Unit,
     onSetHapticFeedback: (Boolean) -> Unit,
-    onToggleExtraKey: (ExtraKeyButton, Boolean) -> Unit,
-    onAddCustomExtraKey: (ExtraKeyButton) -> Unit,
-    onDeleteExtraKey: (String) -> Unit,
+    onReplaceExtraKeys: (List<ExtraKeyButton>) -> Unit,
     onResetExtraKeys: () -> Unit,
     onDeleteKnownHost: (String) -> Unit,
 ) {
@@ -95,9 +105,18 @@ fun SettingsScreen(
         mutableStateOf(settings.globalTmuxPrefix.toSpec())
     }
     var prefixError by remember { mutableStateOf<String?>(null) }
-    var showAddKeyDialog by remember { mutableStateOf(false) }
+    var selectedBarTab by remember { mutableStateOf(BarMode.TMUX) }
+    var showShortcutDialog by remember { mutableStateOf(false) }
+    var editingShortcut by remember { mutableStateOf<ExtraKeyButton?>(null) }
+    var showResetConfirm by remember { mutableStateOf(false) }
 
     val activeTheme = remember(settings.themeId) { TerminalThemes.byId(settings.themeId) }
+
+    val tmuxCount = remember(extraKeys) { extraKeys.count { it.barMode == BarMode.TMUX && it.enabled } }
+    val stdCount = remember(extraKeys) { extraKeys.count { it.barMode == BarMode.STANDARD && it.enabled } }
+    val filteredKeys = remember(extraKeys, selectedBarTab) {
+        extraKeys.filter { it.barMode == selectedBarTab }.sortedBy { it.orderIndex }
+    }
 
     Scaffold(
         topBar = {
@@ -180,7 +199,163 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. 제스처 및 외장 키보드
+            // 2. 사용자 지정 키보드 단축키 바
+            item {
+                SectionCard(
+                    title = "Keyboard Shortcuts Bar",
+                    headerAction = {
+                        Row {
+                            IconButton(
+                                onClick = {
+                                    editingShortcut = null
+                                    showShortcutDialog = true
+                                },
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = "Add Shortcut")
+                            }
+                            IconButton(onClick = { showResetConfirm = true }) {
+                                Icon(Icons.Default.RestartAlt, contentDescription = "Reset Defaults")
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        text = "Customize the bar above your keyboard. Reorder with ↑/↓, tap ✎ to edit, or + to add your own.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = selectedBarTab == BarMode.TMUX,
+                            onClick = { selectedBarTab = BarMode.TMUX },
+                            label = { Text("tmux Bar ($tmuxCount)") },
+                        )
+                        FilterChip(
+                            selected = selectedBarTab == BarMode.STANDARD,
+                            onClick = { selectedBarTab = BarMode.STANDARD },
+                            label = { Text("Standard Bar ($stdCount)") },
+                        )
+                    }
+
+                    KeyboardBarPreview(
+                        barMode = selectedBarTab,
+                        buttons = filteredKeys,
+                        activePrefix = settings.globalTmuxPrefix,
+                    )
+
+                    if (filteredKeys.isEmpty()) {
+                        Text(
+                            text = "No shortcuts in this bar. Tap + to add one or ↺ to restore defaults.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        filteredKeys.forEachIndexed { index, key ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1E1E2E))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    IconButton(
+                                        enabled = index > 0,
+                                        onClick = {
+                                            onReplaceExtraKeys(ExtraKeyListEditor.moveUp(extraKeys, key.id))
+                                        },
+                                        modifier = Modifier.size(26.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.ArrowUpward,
+                                            contentDescription = "Move Up",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    IconButton(
+                                        enabled = index < filteredKeys.lastIndex,
+                                        onClick = {
+                                            onReplaceExtraKeys(ExtraKeyListEditor.moveDown(extraKeys, key.id))
+                                        },
+                                        modifier = Modifier.size(26.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.ArrowDownward,
+                                            contentDescription = "Move Down",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.width(6.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = key.displayLabel(settings.globalTmuxPrefix),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        color = if (key.enabled) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                        },
+                                    )
+                                    Text(
+                                        text = describeAction(key.action),
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        editingShortcut = key
+                                        showShortcutDialog = true
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Edit Shortcut",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+
+                                Switch(
+                                    checked = key.enabled,
+                                    onCheckedChange = { enabled ->
+                                        onReplaceExtraKeys(
+                                            ExtraKeyListEditor.upsert(extraKeys, key.copy(enabled = enabled)),
+                                        )
+                                    },
+                                )
+
+                                IconButton(
+                                    onClick = {
+                                        onReplaceExtraKeys(ExtraKeyListEditor.remove(extraKeys, key.id))
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete Shortcut",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. 제스처 및 외장 키보드
             item {
                 SectionCard(title = "Gestures & Bluetooth/USB Keyboard") {
                     Text(
@@ -215,7 +390,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. 테마 및 글꼴
+            // 4. 테마 및 글꼴
             item {
                 SectionCard(title = "Appearance & Font") {
                     Column(
@@ -288,61 +463,6 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. 사용자 지정 단축키
-            item {
-                SectionCard(
-                    title = "Custom Shortcuts & Bars",
-                    headerAction = {
-                        Row {
-                            IconButton(onClick = { showAddKeyDialog = true }) {
-                                Icon(Icons.Default.Add, contentDescription = "Add Shortcut")
-                            }
-                            IconButton(onClick = onResetExtraKeys) {
-                                Icon(Icons.Default.RestartAlt, contentDescription = "Reset Defaults")
-                            }
-                        }
-                    },
-                ) {
-                    Text(
-                        text = "Toggle buttons on/off or add custom chords (e.g., Ctrl+x, <Prefix> r).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    extraKeys.forEach { key ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${key.displayLabel(settings.globalTmuxPrefix)}  [${key.barMode.name}]",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    text = describeAction(key.action),
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Switch(
-                                checked = key.enabled,
-                                onCheckedChange = { onToggleExtraKey(key, it) },
-                            )
-                            if (key.id.startsWith("custom_")) {
-                                IconButton(onClick = { onDeleteExtraKey(key.id) }) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = "Delete Custom Key",
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // 5. Known Hosts
             item {
                 Text(
@@ -401,15 +521,118 @@ fun SettingsScreen(
         }
     }
 
-    if (showAddKeyDialog) {
-        AddCustomKeyDialog(
-            nextOrderIndex = (extraKeys.maxOfOrNull { it.orderIndex } ?: 0) + 1,
-            onDismiss = { showAddKeyDialog = false },
-            onAdd = {
-                onAddCustomExtraKey(it)
-                showAddKeyDialog = false
+    if (showShortcutDialog) {
+        ShortcutEditorDialog(
+            initial = editingShortcut,
+            defaultBarMode = selectedBarTab,
+            onDismiss = { showShortcutDialog = false },
+            onSave = { button ->
+                onReplaceExtraKeys(ExtraKeyListEditor.upsert(extraKeys, button))
+                selectedBarTab = button.barMode
+                showShortcutDialog = false
             },
         )
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset Shortcuts?") },
+            text = { Text("Restore both tmux Bar and Standard Bar to their default buttons and order?") },
+            confirmButton = {
+                Button(onClick = {
+                    onResetExtraKeys()
+                    showResetConfirm = false
+                }) {
+                    Text("Reset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun KeyboardBarPreview(
+    barMode: BarMode,
+    buttons: List<ExtraKeyButton>,
+    activePrefix: KeyChord,
+) {
+    val isTmux = barMode == BarMode.TMUX
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF11111B))
+            .border(1.dp, Color(0xFF313244), RoundedCornerShape(10.dp))
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = "LIVE PREVIEW ABOVE KEYBOARD",
+            fontSize = 9.sp,
+            letterSpacing = 0.8.sp,
+            color = Color(0xFFA6ADC8),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PreviewChip(
+                label = if (isTmux) "TMUX" else "KEYS",
+                bg = if (isTmux) Color(0xFF213626) else Color(0xFF2A3656),
+                fg = if (isTmux) Color(0xFFA6E3A1) else Color(0xFF89B4FA),
+            )
+            if (!isTmux) {
+                PreviewChip("Ctrl")
+                PreviewChip("Alt")
+                PreviewChip("Paste", fg = Color(0xFFF9E2AF))
+            }
+            buttons.filter { it.enabled }.forEach { button ->
+                val isAccent = button.action == ExtraKeyAction.TmuxPrefix
+                PreviewChip(
+                    label = button.displayLabel(activePrefix),
+                    bg = if (isAccent) Color(0xFF2A3656) else Color(0xFF24273A),
+                    fg = if (isAccent) Color(0xFF89B4FA) else Color(0xFFCDD6F4),
+                )
+            }
+            PreviewChip("✎", bg = Color(0xFF1E1E2E), fg = Color(0xFFA6ADC8))
+        }
+    }
+}
+
+@Composable
+private fun PreviewChip(
+    label: String,
+    bg: Color = Color(0xFF24273A),
+    fg: Color = Color(0xFFCDD6F4),
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = bg,
+        border = BorderStroke(1.dp, Color(0xFF313244)),
+        modifier = Modifier
+            .height(28.dp)
+            .widthIn(min = 32.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        ) {
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -480,20 +703,43 @@ private fun SettingToggleRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddCustomKeyDialog(
-    nextOrderIndex: Int,
+private fun ShortcutEditorDialog(
+    initial: ExtraKeyButton?,
+    defaultBarMode: BarMode,
     onDismiss: () -> Unit,
-    onAdd: (ExtraKeyButton) -> Unit,
+    onSave: (ExtraKeyButton) -> Unit,
 ) {
-    var barMode by remember { mutableStateOf(BarMode.TMUX) }
-    var actionKind by remember { mutableStateOf(CustomActionKind.TMUX_MACRO) }
-    var label by remember { mutableStateOf("") }
-    var payload by remember { mutableStateOf("") }
+    var barMode by remember(initial) { mutableStateOf(initial?.barMode ?: defaultBarMode) }
+    var actionKind by remember(initial) {
+        mutableStateOf(
+            when (initial?.action) {
+                is ExtraKeyAction.TmuxMacro -> EditorActionKind.TMUX_MACRO
+                is ExtraKeyAction.Chord -> EditorActionKind.CHORD
+                is ExtraKeyAction.LiteralText -> EditorActionKind.LITERAL
+                ExtraKeyAction.TmuxPrefix -> EditorActionKind.PREFIX_ONLY
+                ExtraKeyAction.WindowJumpPicker -> EditorActionKind.WINDOW_JUMP
+                null -> if (defaultBarMode == BarMode.TMUX) EditorActionKind.TMUX_MACRO else EditorActionKind.CHORD
+            },
+        )
+    }
+    var label by remember(initial) { mutableStateOf(initial?.label ?: "") }
+    var payload by remember(initial) {
+        mutableStateOf(
+            when (val a = initial?.action) {
+                is ExtraKeyAction.TmuxMacro -> a.key.toSpec()
+                is ExtraKeyAction.Chord -> a.chord.toSpec()
+                is ExtraKeyAction.LiteralText -> a.text
+                else -> ""
+            },
+        )
+    }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val needsPayload = actionKind != EditorActionKind.PREFIX_ONLY && actionKind != EditorActionKind.WINDOW_JUMP
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Custom Shortcut") },
+        title = { Text(if (initial == null) "Add Shortcut" else "Edit Shortcut") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -510,20 +756,40 @@ private fun AddCustomKeyDialog(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
-                        selected = actionKind == CustomActionKind.TMUX_MACRO,
-                        onClick = { actionKind = CustomActionKind.TMUX_MACRO; error = null },
+                        selected = actionKind == EditorActionKind.TMUX_MACRO,
+                        onClick = { actionKind = EditorActionKind.TMUX_MACRO; error = null },
                         label = { Text("<Prefix>+Key") },
                     )
                     FilterChip(
-                        selected = actionKind == CustomActionKind.CHORD,
-                        onClick = { actionKind = CustomActionKind.CHORD; error = null },
+                        selected = actionKind == EditorActionKind.CHORD,
+                        onClick = { actionKind = EditorActionKind.CHORD; error = null },
                         label = { Text("Chord (Ctrl/Alt)") },
                     )
                     FilterChip(
-                        selected = actionKind == CustomActionKind.LITERAL,
-                        onClick = { actionKind = CustomActionKind.LITERAL; error = null },
+                        selected = actionKind == EditorActionKind.LITERAL,
+                        onClick = { actionKind = EditorActionKind.LITERAL; error = null },
                         label = { Text("Text/Cmd") },
                     )
+                    if (barMode == BarMode.TMUX) {
+                        FilterChip(
+                            selected = actionKind == EditorActionKind.PREFIX_ONLY,
+                            onClick = {
+                                actionKind = EditorActionKind.PREFIX_ONLY
+                                if (label.isBlank()) label = "^B"
+                                error = null
+                            },
+                            label = { Text("Prefix Only") },
+                        )
+                        FilterChip(
+                            selected = actionKind == EditorActionKind.WINDOW_JUMP,
+                            onClick = {
+                                actionKind = EditorActionKind.WINDOW_JUMP
+                                if (label.isBlank()) label = "#"
+                                error = null
+                            },
+                            label = { Text("0–9 Picker") },
+                        )
+                    }
                 }
                 OutlinedTextField(
                     value = label,
@@ -532,59 +798,63 @@ private fun AddCustomKeyDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = payload,
-                    onValueChange = { payload = it; error = null },
-                    label = {
-                        Text(
-                            when (actionKind) {
-                                CustomActionKind.TMUX_MACRO -> "Key after Prefix (e.g., r, |, -)"
-                                CustomActionKind.CHORD -> "Chord (e.g., CTRL+X, ALT+N)"
-                                CustomActionKind.LITERAL -> "Literal Text (use \\n for Enter)"
-                            },
-                        )
-                    },
-                    isError = error != null,
-                    supportingText = error?.let { { Text(it) } },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (needsPayload) {
+                    OutlinedTextField(
+                        value = payload,
+                        onValueChange = { payload = it; error = null },
+                        label = {
+                            Text(
+                                when (actionKind) {
+                                    EditorActionKind.TMUX_MACRO -> "Key after Prefix (e.g., r, |, -)"
+                                    EditorActionKind.CHORD -> "Chord (e.g., CTRL+X, ALT+N, ESC)"
+                                    else -> "Literal Text (use \\n for Enter)"
+                                },
+                            )
+                        },
+                        isError = error != null,
+                        supportingText = error?.let { { Text(it) } },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
-                enabled = label.isNotBlank() && payload.isNotBlank(),
+                enabled = label.isNotBlank() && (!needsPayload || payload.isNotBlank()),
                 onClick = {
                     val action = when (actionKind) {
-                        CustomActionKind.TMUX_MACRO -> {
+                        EditorActionKind.TMUX_MACRO -> {
                             val chord = KeyChord.parse(payload).getOrElse {
                                 error = "Enter a valid key after prefix."
                                 return@Button
                             }
                             ExtraKeyAction.TmuxMacro(chord)
                         }
-                        CustomActionKind.CHORD -> {
+                        EditorActionKind.CHORD -> {
                             val chord = KeyChord.parse(payload).getOrElse {
                                 error = "Enter a valid chord (e.g., CTRL+X)."
                                 return@Button
                             }
                             ExtraKeyAction.Chord(chord)
                         }
-                        CustomActionKind.LITERAL -> ExtraKeyAction.LiteralText(payload)
+                        EditorActionKind.LITERAL -> ExtraKeyAction.LiteralText(payload)
+                        EditorActionKind.PREFIX_ONLY -> ExtraKeyAction.TmuxPrefix
+                        EditorActionKind.WINDOW_JUMP -> ExtraKeyAction.WindowJumpPicker
                     }
-                    onAdd(
+                    onSave(
                         ExtraKeyButton(
-                            id = "custom_${System.currentTimeMillis()}",
+                            id = initial?.id ?: "custom_${System.currentTimeMillis()}",
                             barMode = barMode,
                             label = label.trim(),
                             action = action,
-                            orderIndex = nextOrderIndex,
-                            enabled = true,
+                            orderIndex = initial?.orderIndex ?: Int.MAX_VALUE,
+                            enabled = initial?.enabled ?: true,
                         ),
                     )
                 },
             ) {
-                Text("Add")
+                Text(if (initial == null) "Add" else "Save")
             }
         },
         dismissButton = {

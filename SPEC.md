@@ -223,11 +223,14 @@
 | 스크롤 노출 | 패인 조작 | `Zoom`, `Split \|`, `Split —`, `Pane ↻` | `<Prefix> z`, `%`, `"`, `o` | 필요 시 가로 스크롤해 사용하거나 설정에서 숨김 |
 
 #### C. 사용자 지정 단축키
-- 설정 화면에서 두 바의 기존 버튼을 켜거나 끌 수 있으며, 새 버튼을 추가하거나 삭제할 수 있다.
-- 추가 버튼은 다음 세 가지 `ExtraKeyAction` 유형을 지원한다.
+- 설정 화면의 `Keyboard Shortcuts Bar`에서 `tmux Bar`와 `Standard Bar` 탭을 전환하며 키보드 위 바의 실시간 미리보기를 확인한다.
+- 모든 버튼(기본 버튼 포함)을 `↑`/`↓`로 순서 변경(`ExtraKeyListEditor`), `✎` 버튼으로 라벨·동작·바 모드 제자리 편집, 스위치로 표시 토글, 삭제 및 기본값 초기화할 수 있다.
+- 터미널 화면 확장 키 바 오른쪽 끝의 `✎` 버튼으로 SSH 세션을 유지한 채 설정 화면으로 바로 이동할 수 있다.
+- 추가·편집 버튼은 다음 `ExtraKeyAction` 유형을 지원한다.
   1. `TmuxMacro(key)`: 활성 `<Prefix>` 뒤에 지정한 키 전송(예: `r`, `|`, `-`).
-  2. `Chord(chord)`: `CTRL+X`, `ALT+N` 같은 조합 키 전송.
+  2. `Chord(chord)`: `CTRL+X`, `ALT+N`, `ESC` 같은 조합·특수 키 전송.
   3. `LiteralText(text)`: 일반 문자열 전송(`\n`은 캐리지 리턴 `\r`로 변환).
+  4. `TmuxPrefix` / `WindowJumpPicker`: `tmux` 바에서 활성 프리픽스 전송 또는 `0~9` 번호 이동 줄 열기.
 
 #### D. 터치 제스처
 1. 두 손가락 가로 스와이프(`TwoFingerSwipeClassifier`, 기본값: `tmux` 윈도우 전환)

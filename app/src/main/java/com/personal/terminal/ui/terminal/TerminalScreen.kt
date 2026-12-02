@@ -97,6 +97,7 @@ fun TerminalScreen(
     onCloseSession: (String) -> Unit,
     onCycleSession: (Int) -> Unit,
     onBackToHosts: () -> Unit,
+    onOpenShortcutSettings: () -> Unit,
 ) {
     val activeSession = sessions.firstOrNull { it.id == activeSessionId } ?: sessions.firstOrNull()
     if (activeSession == null) {
@@ -333,6 +334,7 @@ fun TerminalScreen(
                         activeSession.sendBytes(text.toByteArray(Charsets.UTF_8))
                     }
                 },
+                onEditShortcuts = onOpenShortcutSettings,
                 hapticEnabled = settings.hapticFeedback,
             )
         }

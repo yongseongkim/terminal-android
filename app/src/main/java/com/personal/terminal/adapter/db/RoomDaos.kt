@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -65,12 +66,12 @@ interface ExtraKeyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<ExtraKeyRow>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(item: ExtraKeyRow)
-
-    @Query("DELETE FROM extra_keys WHERE id = :id")
-    suspend fun deleteById(id: String)
-
     @Query("DELETE FROM extra_keys")
     suspend fun deleteAll()
+
+    @Transaction
+    suspend fun replaceAll(items: List<ExtraKeyRow>) {
+        deleteAll()
+        upsertAll(items)
+    }
 }

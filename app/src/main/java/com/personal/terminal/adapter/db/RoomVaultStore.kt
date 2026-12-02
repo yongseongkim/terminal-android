@@ -56,16 +56,11 @@ class RoomVaultStore(
     }
 
     suspend fun resetExtraKeysToDefaults() = withContext(Dispatchers.IO) {
-        extraKeyDao.deleteAll()
-        extraKeyDao.upsertAll(TmuxInputEncoder.defaultExtraKeys().map { it.toRow() })
+        extraKeyDao.replaceAll(TmuxInputEncoder.defaultExtraKeys().map { it.toRow() })
     }
 
-    suspend fun upsertExtraKey(button: ExtraKeyButton) = withContext(Dispatchers.IO) {
-        extraKeyDao.upsert(button.toRow())
-    }
-
-    suspend fun deleteExtraKey(id: String) = withContext(Dispatchers.IO) {
-        extraKeyDao.deleteById(id)
+    suspend fun replaceExtraKeys(buttons: List<ExtraKeyButton>) = withContext(Dispatchers.IO) {
+        extraKeyDao.replaceAll(buttons.map { it.toRow() })
     }
 
     suspend fun upsertHost(host: HostProfile) = withContext(Dispatchers.IO) {

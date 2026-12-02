@@ -228,16 +228,8 @@ fun TerminalRoot(
                         onSetHapticFeedback = { enabled ->
                             scope.launch { container.preferences.setHapticFeedback(enabled) }
                         },
-                        onToggleExtraKey = { key, enabled ->
-                            scope.launch {
-                                container.vaultStore.upsertExtraKey(key.copy(enabled = enabled))
-                            }
-                        },
-                        onAddCustomExtraKey = { key ->
-                            scope.launch { container.vaultStore.upsertExtraKey(key) }
-                        },
-                        onDeleteExtraKey = { id ->
-                            scope.launch { container.vaultStore.deleteExtraKey(id) }
+                        onReplaceExtraKeys = { updated ->
+                            scope.launch { container.vaultStore.replaceExtraKeys(updated) }
                         },
                         onResetExtraKeys = {
                             scope.launch { container.vaultStore.resetExtraKeysToDefaults() }
@@ -265,6 +257,11 @@ fun TerminalRoot(
                         onCycleSession = { delta -> container.sessionManager.cycleSession(delta) },
                         onBackToHosts = {
                             navController.popBackStack(Routes.HOSTS, inclusive = false)
+                        },
+                        onOpenShortcutSettings = {
+                            navController.navigate(Routes.SETTINGS) {
+                                launchSingleTop = true
+                            }
                         },
                     )
                 }
