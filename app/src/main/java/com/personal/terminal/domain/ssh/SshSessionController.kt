@@ -1,8 +1,12 @@
 package com.personal.terminal.domain.ssh
 
+import com.personal.terminal.domain.input.TerminalMouseState
+import com.personal.terminal.domain.input.TerminalMouseTracker
+import com.personal.terminal.domain.input.TerminalTouchRouter
 import com.personal.terminal.domain.model.DecryptedCredential
 import com.personal.terminal.domain.model.HostAuth
 import com.personal.terminal.domain.model.HostProfile
+import com.personal.terminal.domain.model.TerminalCell
 import com.personal.terminal.domain.model.TerminalSize
 import com.personal.terminal.domain.port.CredentialProvider
 import com.personal.terminal.domain.port.SshShellConnection
@@ -54,6 +58,10 @@ class SshSessionController(
     private val _passwordPrompt = MutableStateFlow<PasswordPromptRequest?>(null)
     val passwordPrompt: StateFlow<PasswordPromptRequest?> = _passwordPrompt.asStateFlow()
 
+    private val mouseTracker = TerminalMouseTracker()
+    private val _mouseState = MutableStateFlow(TerminalMouseState())
+    val mouseState: StateFlow<TerminalMouseState> = _mouseState.asStateFlow()
+
     @Volatile private var activeConnection: SshShellConnection? = null
     private var connectionJob: Job? = null
     private var resizeJob: Job? = null
@@ -80,6 +88,28 @@ class SshSessionController(
                 outboundChannel.trySend(OutboundWrite(chunk, delayAfter))
             }
         }
+    }
+
+    fun handleTerminalTap(tapped: TerminalCell, touchCursorEnabled: Boolean) {
+        if (!touchCursorEnabled) return
+        val chunks = TerminalTouchRouter.encodeTap(
+            tapped = tapped,
+            cursor = sink.cursorPosition,
+            mouseState = _mouseState.value,
+        )
+        if (chunks.isNotEmpty()) {
+            sendChunks(chunks, interChunkDelayMs = 0L)
+        }
+    }
+
+    fun handleMouseWheel(cell: TerminalCell, scrollUp: Boolean, touchCursorEnabled: Boolean) {
+        if (!touchCursorEnabled) return
+        val bytes = TerminalTouchRouter.encodeMouseWheel(
+            cell = cell,
+            scrollUp = scrollUp,
+            mouseState = _mouseState.value,
+        ) ?: return
+        sendBytes(bytes)
     }
 
     fun connect() {
@@ -117,6 +147,8 @@ class SshSessionController(
 
     private suspend fun CoroutineScope.runConnectionLoop() {
         _status.value = SessionStatus.Connecting
+        mouseTracker.reset()
+        _mouseState.value = mouseTracker.state
         writeLocalNotice("\u001B[90mConnecting to ${host.username.value}@${host.hostPortKey}...\u001B[0m\r\n")
 
         try {
@@ -175,6 +207,10 @@ class SshSessionController(
                 val read = connection.read(buffer)
                 if (read == -1) break
                 if (read > 0) {
+                    val updatedMouse = mouseTracker.feed(buffer, 0, read)
+                    if (updatedMouse != _mouseState.value) {
+                        _mouseState.value = updatedMouse
+                    }
                     sink.writeOutput(buffer, 0, read)
                 }
             }

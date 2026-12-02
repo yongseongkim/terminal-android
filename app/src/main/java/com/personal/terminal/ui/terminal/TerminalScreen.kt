@@ -50,25 +50,31 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.personal.terminal.adapter.terminal.TermlibTerminalSink
 import com.personal.terminal.domain.input.SwipeDirection
+import com.personal.terminal.domain.input.TerminalTouchRouter
 import com.personal.terminal.domain.input.TerminalUiEvent
 import com.personal.terminal.domain.input.TerminalUiReducer
 import com.personal.terminal.domain.input.TerminalUiState
@@ -85,7 +91,9 @@ import com.personal.terminal.domain.ssh.SessionStatus
 import com.personal.terminal.domain.ssh.SshSessionController
 import com.personal.terminal.ui.theme.TerminalThemes
 import org.connectbot.terminal.ModifierManager
+import org.connectbot.terminal.SelectionController
 import org.connectbot.terminal.Terminal
+import kotlin.math.abs
 
 @Composable
 fun TerminalScreen(
@@ -108,6 +116,7 @@ fun TerminalScreen(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
+    val touchSlopPx = LocalViewConfiguration.current.touchSlop
 
     val hasHardwareKeyboard = configuration.keyboard != Configuration.KEYBOARD_NOKEYS &&
         configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
@@ -115,6 +124,7 @@ fun TerminalScreen(
     val status by activeSession.status.collectAsState()
     val hostKeyRequest by activeSession.hostKeyRequest.collectAsState()
     val passwordPrompt by activeSession.passwordPrompt.collectAsState()
+    val mouseState by activeSession.mouseState.collectAsState()
 
     val effectiveTheme = remember(activeSession.host.themeId, settings.themeId) {
         TerminalThemes.byId(activeSession.host.themeId ?: settings.themeId)
@@ -129,6 +139,17 @@ fun TerminalScreen(
     }
 
     val focusRequester = remember(activeSession.id) { FocusRequester() }
+    var terminalBoxSize by remember { mutableStateOf(IntSize.Zero) }
+    var selectionController by remember(activeSession.id) { mutableStateOf<SelectionController?>(null) }
+    var lastSingleTouchPos by remember(activeSession.id) { mutableStateOf<Offset?>(null) }
+
+    val latestSession = rememberUpdatedState(activeSession)
+    val latestSettings = rememberUpdatedState(settings)
+    val latestPrefix = rememberUpdatedState(activeTmuxPrefix)
+    val latestMouseState = rememberUpdatedState(mouseState)
+    val latestBoxSize = rememberUpdatedState(terminalBoxSize)
+    val latestSelectionController = rememberUpdatedState(selectionController)
+    val latestOnCycleSession = rememberUpdatedState(onCycleSession)
 
     val modifierManager = remember {
         object : ModifierManager {
@@ -221,56 +242,122 @@ fun TerminalScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .pointerInput(activeSession.id, settings.twoFingerSwipeAction, activeTmuxPrefix) {
-                    if (settings.twoFingerSwipeAction == TwoFingerSwipeAction.DISABLED) return@pointerInput
-
+                .onSizeChanged { terminalBoxSize = it }
+                .pointerInput(activeSession.id) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val firstDown = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        lastSingleTouchPos = firstDown.position
                         var startX1: Float? = null
                         var startX2: Float? = null
                         var startY1: Float? = null
                         var startY2: Float? = null
-                        var triggered = false
+                        var twoFingerTriggered = false
+                        val singleStartPos = firstDown.position
+                        var wheelDragActive = false
+                        var wheelAccumY = 0f
+                        var prevSingleY = firstDown.position.y
 
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.isEmpty()) break
 
-                            if (pressed.size == 2 && !triggered) {
-                                val p1 = pressed[0].position
-                                val p2 = pressed[1].position
-                                if (startX1 == null) {
-                                    startX1 = p1.x
-                                    startY1 = p1.y
-                                    startX2 = p2.x
-                                    startY2 = p2.y
-                                } else {
-                                    val direction = TwoFingerSwipeClassifier.classify(
-                                        dx1 = p1.x - startX1,
-                                        dy1 = p1.y - startY1!!,
-                                        dx2 = p2.x - startX2!!,
-                                        dy2 = p2.y - startY2!!,
-                                        thresholdPx = swipeThresholdPx,
-                                    )
-                                    if (direction != null) {
-                                        triggered = true
-                                        pressed.forEach { it.consume() }
-                                        when (settings.twoFingerSwipeAction) {
-                                            TwoFingerSwipeAction.TMUX_WINDOWS -> {
-                                                val key = if (direction == SwipeDirection.LEFT) "n" else "p"
-                                                activeSession.sendChunks(
-                                                    TmuxInputEncoder.encodeTmuxMacro(
-                                                        activeTmuxPrefix,
-                                                        KeyChord.Literal(key),
-                                                    ),
-                                                    settings.tmuxMacroDelayMs.toLong(),
+                            if (pressed.size == 1 && !twoFingerTriggered) {
+                                val p = pressed[0]
+                                if (!wheelDragActive) {
+                                    lastSingleTouchPos = p.position
+                                }
+
+                                val curMouse = latestMouseState.value
+                                val curSettings = latestSettings.value
+                                val selecting = latestSelectionController.value?.isSelectionActive == true
+                                if (
+                                    curSettings.touchCursorEnabled &&
+                                    curMouse.mouseTrackingEnabled &&
+                                    curMouse.alternateScreen &&
+                                    !selecting
+                                ) {
+                                    val totalDx = p.position.x - singleStartPos.x
+                                    val totalDy = p.position.y - singleStartPos.y
+                                    if (
+                                        !wheelDragActive &&
+                                        abs(totalDy) > touchSlopPx &&
+                                        abs(totalDy) > abs(totalDx) * 1.4f
+                                    ) {
+                                        wheelDragActive = true
+                                        lastSingleTouchPos = null
+                                    }
+                                    if (wheelDragActive) {
+                                        wheelAccumY += p.position.y - prevSingleY
+                                        val boxSize = latestBoxSize.value
+                                        val termSize = latestSession.value.sink.currentSize
+                                        val stepPx = if (boxSize.height > 0 && termSize.rows > 0) {
+                                            (boxSize.height.toFloat() / termSize.rows).coerceAtLeast(16f)
+                                        } else {
+                                            32f
+                                        }
+                                        while (abs(wheelAccumY) >= stepPx) {
+                                            val scrollUp = wheelAccumY > 0f
+                                            val cell = TerminalTouchRouter.pixelToCell(
+                                                xPx = p.position.x,
+                                                yPx = p.position.y,
+                                                widthPx = boxSize.width,
+                                                heightPx = boxSize.height,
+                                                terminalSize = termSize,
+                                            )
+                                            if (cell != null) {
+                                                latestSession.value.handleMouseWheel(
+                                                    cell = cell,
+                                                    scrollUp = scrollUp,
+                                                    touchCursorEnabled = curSettings.touchCursorEnabled,
                                                 )
                                             }
-                                            TwoFingerSwipeAction.SSH_TABS -> {
-                                                onCycleSession(if (direction == SwipeDirection.LEFT) 1 else -1)
+                                            wheelAccumY += if (scrollUp) -stepPx else stepPx
+                                        }
+                                        p.consume()
+                                    }
+                                }
+                                prevSingleY = p.position.y
+                                startX1 = null
+                            } else if (pressed.size == 2 && !twoFingerTriggered && !wheelDragActive) {
+                                val swipeAction = latestSettings.value.twoFingerSwipeAction
+                                if (swipeAction != TwoFingerSwipeAction.DISABLED) {
+                                    val p1 = pressed[0].position
+                                    val p2 = pressed[1].position
+                                    if (startX1 == null) {
+                                        startX1 = p1.x
+                                        startY1 = p1.y
+                                        startX2 = p2.x
+                                        startY2 = p2.y
+                                    } else {
+                                        val direction = TwoFingerSwipeClassifier.classify(
+                                            dx1 = p1.x - startX1,
+                                            dy1 = p1.y - startY1!!,
+                                            dx2 = p2.x - startX2!!,
+                                            dy2 = p2.y - startY2!!,
+                                            thresholdPx = swipeThresholdPx,
+                                        )
+                                        if (direction != null) {
+                                            twoFingerTriggered = true
+                                            pressed.forEach { it.consume() }
+                                            when (swipeAction) {
+                                                TwoFingerSwipeAction.TMUX_WINDOWS -> {
+                                                    val key = if (direction == SwipeDirection.LEFT) "n" else "p"
+                                                    latestSession.value.sendChunks(
+                                                        TmuxInputEncoder.encodeTmuxMacro(
+                                                            latestPrefix.value,
+                                                            KeyChord.Literal(key),
+                                                        ),
+                                                        latestSettings.value.tmuxMacroDelayMs.toLong(),
+                                                    )
+                                                }
+                                                TwoFingerSwipeAction.SSH_TABS -> {
+                                                    latestOnCycleSession.value(
+                                                        if (direction == SwipeDirection.LEFT) 1 else -1,
+                                                    )
+                                                }
+                                                TwoFingerSwipeAction.DISABLED -> Unit
                                             }
-                                            TwoFingerSwipeAction.DISABLED -> Unit
                                         }
                                     }
                                 }
@@ -294,7 +381,22 @@ fun TerminalScreen(
                     keyboardEnabled = true,
                     showSoftKeyboard = uiState.shouldShowSoftKeyboard(hasHardwareKeyboard),
                     focusRequester = focusRequester,
+                    onTerminalTap = {
+                        val pos = lastSingleTouchPos ?: return@Terminal
+                        val cell = TerminalTouchRouter.pixelToCell(
+                            xPx = pos.x,
+                            yPx = pos.y,
+                            widthPx = terminalBoxSize.width,
+                            heightPx = terminalBoxSize.height,
+                            terminalSize = activeSession.sink.currentSize,
+                        ) ?: return@Terminal
+                        activeSession.handleTerminalTap(
+                            tapped = cell,
+                            touchCursorEnabled = settings.touchCursorEnabled,
+                        )
+                    },
                     modifierManager = modifierManager,
+                    onSelectionControllerAvailable = { selectionController = it },
                 )
             }
 

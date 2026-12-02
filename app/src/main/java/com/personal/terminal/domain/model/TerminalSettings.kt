@@ -18,6 +18,7 @@ data class TerminalSettings(
     val keepAliveIntervalSec: Int = DEFAULT_KEEP_ALIVE_SEC,
     val twoFingerSwipeAction: TwoFingerSwipeAction = TwoFingerSwipeAction.TMUX_WINDOWS,
     val hardwareKeyboardBarMode: HardwareKeyboardBarMode = HardwareKeyboardBarMode.AUTO_HIDE,
+    val touchCursorEnabled: Boolean = true,
     val hapticFeedback: Boolean = true,
     val tmuxMacroDelayMs: Int = DEFAULT_TMUX_MACRO_DELAY_MS,
 ) {

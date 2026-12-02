@@ -6,6 +6,7 @@ import com.personal.terminal.domain.model.HostAuth
 import com.personal.terminal.domain.model.HostProfile
 import com.personal.terminal.domain.model.KnownHostRecord
 import com.personal.terminal.domain.model.Port
+import com.personal.terminal.domain.model.TerminalCell
 import com.personal.terminal.domain.model.TerminalSettings
 import com.personal.terminal.domain.model.TerminalSize
 import com.personal.terminal.domain.model.TmuxSessionName
@@ -134,6 +135,24 @@ class SshDomainTest {
         runCurrent()
         assertTrue(fakeSink.capturedOutput().contains("hello tmux"))
 
+        // 마우스 모드가 꺼진 상태에서는 같은 줄 탭 시 좌우 방향키로 커서를 이동한다.
+        fakeSink.cursorPosition = TerminalCell(col = 12, row = 4)
+        controller.handleTerminalTap(TerminalCell(col = 9, row = 4), touchCursorEnabled = true)
+        advanceTimeBy(20L)
+        runCurrent()
+        assertTrue(fakeConn.writtenText().contains("\u001B[D\u001B[D\u001B[D"))
+
+        // 원격 앱이 SGR 마우스 모드(?1049;1000;1006h)를 켜면 탭이 SGR 클릭 시퀀스로 전송된다.
+        fakeConn.emitServerOutput("\u001B[?1049;1000;1006h")
+        advanceTimeBy(20L)
+        runCurrent()
+        assertTrue(controller.mouseState.value.mouseTrackingEnabled)
+        assertTrue(controller.mouseState.value.sgrEncoding)
+        controller.handleTerminalTap(TerminalCell(col = 5, row = 2), touchCursorEnabled = true)
+        advanceTimeBy(20L)
+        runCurrent()
+        assertTrue(fakeConn.writtenText().contains("\u001B[<0;6;3M\u001B[<0;6;3m"))
+
         controller.close()
     }
 
@@ -245,6 +264,7 @@ private class FakeCredentialProvider(
 
 private class FakeTerminalSink : TerminalSink {
     override var currentSize: TerminalSize = TerminalSize.DEFAULT
+    override var cursorPosition: TerminalCell? = null
     private val out = ByteArrayOutputStream()
     private var resizeListener: ((TerminalSize) -> Unit)? = null
     private var keyboardListener: ((ByteArray) -> Unit)? = null

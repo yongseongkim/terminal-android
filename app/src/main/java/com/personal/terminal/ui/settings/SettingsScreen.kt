@@ -121,6 +121,7 @@ fun SettingsScreen(
     onSetFontSize: (Float) -> Unit,
     onSetSwipeAction: (TwoFingerSwipeAction) -> Unit,
     onSetHardwareBarMode: (HardwareKeyboardBarMode) -> Unit,
+    onSetTouchCursorEnabled: (Boolean) -> Unit,
     onSetHapticFeedback: (Boolean) -> Unit,
     onReplaceExtraKeys: (List<ExtraKeyButton>) -> Unit,
     onResetExtraKeys: () -> Unit,
@@ -358,6 +359,15 @@ fun SettingsScreen(
             // 3. 제스처 및 외장 키보드
             item {
                 SectionCard(title = "Gestures & Bluetooth/USB Keyboard") {
+                    SettingToggleRow(
+                        title = "Tap to Move Cursor & Mouse",
+                        subtitle = "Tap on the active line to move cursor, or click/scroll in mouse-enabled tmux & vim",
+                        checked = settings.touchCursorEnabled,
+                        onCheckedChange = onSetTouchCursorEnabled,
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                     Text(
                         text = "Two-Finger Horizontal Swipe",
                         style = MaterialTheme.typography.bodyMedium,

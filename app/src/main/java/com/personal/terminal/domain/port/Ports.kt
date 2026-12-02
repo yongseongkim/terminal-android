@@ -3,6 +3,7 @@ package com.personal.terminal.domain.port
 import com.personal.terminal.domain.model.DecryptedCredential
 import com.personal.terminal.domain.model.HostProfile
 import com.personal.terminal.domain.model.KnownHostRecord
+import com.personal.terminal.domain.model.TerminalCell
 import com.personal.terminal.domain.model.TerminalSize
 
 interface KnownHostStore {
@@ -17,6 +18,7 @@ interface CredentialProvider {
 
 interface TerminalSink {
     val currentSize: TerminalSize
+    val cursorPosition: TerminalCell? get() = null
     fun writeOutput(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size)
     fun setOnKeyboardInput(listener: (ByteArray) -> Unit)
     fun setOnResize(listener: (TerminalSize) -> Unit)

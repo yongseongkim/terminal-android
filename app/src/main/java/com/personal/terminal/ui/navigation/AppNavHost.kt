@@ -219,6 +219,9 @@ fun TerminalRoot(
                         onSetHardwareBarMode = { mode ->
                             scope.launch { container.preferences.setHardwareKeyboardBarMode(mode) }
                         },
+                        onSetTouchCursorEnabled = { enabled ->
+                            scope.launch { container.preferences.setTouchCursorEnabled(enabled) }
+                        },
                         onSetHapticFeedback = { enabled ->
                             scope.launch { container.preferences.setHapticFeedback(enabled) }
                         },

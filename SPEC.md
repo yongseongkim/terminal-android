@@ -221,9 +221,11 @@
    왼쪽 스와이프는 다음 윈도우(`<Prefix> n`), 오른쪽 스와이프는 이전 윈도우(`<Prefix> p`)를 보내며, 설정에서 SSH 탭 전환 또는 비활성화로 바꿀 수 있다.
 2. 핀치 줌
    `termlib`의 핀치 제스처로 글꼴 크기(`8~28sp`)를 조절하고, 변경된 행·열 크기를 원격 PTY에 반영한다.
-3. 세로 스크롤과 텍스트 선택
-   한 손가락 세로 드래그는 `termlib`의 로컬 스크롤백(최대 `1000줄`)을 이동하고, 길게 누르면 돋보기 선택 모드가 열린다.
-   `tmux` `set -g mouse on`용 SGR 마우스 클릭·휠 전송과 방향키 드래그 패드는 현재 `termlib 0.0.9`에 없어 Phase 2에서 구현한다.
+3. 탭 커서 이동 및 마우스 보고(`TerminalMouseTracker`, `TerminalTouchRouter`, 설정에서 켜고 끄기 가능)
+   원격 앱(`tmux` `set -g mouse on`, `vim` `set mouse=a`, `htop` 등)이 DEC 마우스 모드(`?1000`/`?1002`/`?1003`/`?1006`)를 켜면 탭을 SGR(또는 X10) 마우스 클릭으로 전송하고, 대체 화면에서의 한 손가락 세로 드래그를 마우스 휠로 전송한다.
+   마우스 모드가 꺼진 일반 셸에서는 현재 커서 줄을 탭했을 때 차이만큼 `←`/`→` 방향키를 보내 커서를 옮기며, 다른 줄을 탭할 때는 키보드 포커스만 유지한다.
+4. 세로 스크롤과 텍스트 선택
+   일반 셸 화면의 한 손가락 세로 드래그는 `termlib`의 로컬 스크롤백(최대 `1000줄`)을 이동하고, 길게 누르면 돋보기 선택 모드가 열린다.
 
 #### E. Bluetooth/USB 외장 키보드 지원
 - 자동 감지: Android `Configuration.keyboard`와 `Configuration.hardKeyboardHidden`으로 물리 키보드 연결 여부를 판별한다.
@@ -359,7 +361,7 @@ ExtraKeyButton(
 ### Phase 1 자동 검증(통과 완료)
 - [x] 아키텍처 경계 및 문서 규약: `python3 scripts/verify_architecture.py`가 `domain/`·`ui/` 경계 위반 0건과 `SPEC.md` 규약 통과를 확인한다.
 - [x] 도메인 모델·파서 불변식(`DomainModelTest`): 포트 범위(`1~65535`), 빠른 연결 파싱, `tmux` 세션명 특수문자 치환, `TmuxStartup`, `KeyChord` 인코딩·포맷, `TerminalSize` 최소 PTY 클램핑을 검증한다.
-- [x] 입력 인코더·UI 상태 머신·스와이프 분류기(`TerminalInputDomainTest`): 동적 `tmux` 프리픽스 매크로, 상호 배타적 오버레이 전이, `ARMED`/`LOCKED` 수정자 전이, 외장 키보드 바 가시성, 핀치 줌과 두 손가락 스와이프 구분을 검증한다.
+- [x] 입력 인코더·UI 상태 머신·스와이프·터치 라우터(`TerminalInputDomainTest`, `ExtraKeyListEditorTest`, `TerminalTouchDomainTest`): 동적 `tmux` 프리픽스 매크로, 단축키 편집·정렬, 상호 배타적 오버레이 전이, `ARMED`/`LOCKED` 수정자 전이, 핀치 줌과 두 손가락 스와이프 구분, DEC 마우스 모드 파싱과 탭 커서·SGR 클릭·휠 변환을 검증한다.
 - [x] SSH 세션 코어·Known Hosts·멀티 탭(`SshDomainTest`): TOFU 거부/신뢰, 일치 키 무프롬프트 통과, MITM 차단/교체, `300ms` `tmux` 자동 연결, `80ms` PTY 리사이즈 디바운스, 비밀번호 프롬프트 취소, 멀티 탭 중복 방지·순환·종료 카운트를 검증한다.
 - [x] 키 생성·DB 경계 매퍼(`BouncyCastleSshKeyServiceTest`, `RoomMappersTest`): OpenSSH Ed25519·암호구문 ECDSA 라운드트립과 `HostProfile`·기본 `ExtraKeyButton`의 Room 왕복 변환을 검증한다.
 
@@ -368,6 +370,4 @@ ExtraKeyButton(
 - [ ] 실기기 Bluetooth/USB 외장 키보드: 물리 키보드 연결 시 소프트 키보드가 자동으로 숨고 `Ctrl+b`, `Ctrl+x`, `Ctrl+c`, `Esc`, `Tab`, 방향키가 바로 전달된다.
 - [ ] 실기기 백그라운드 유지 및 재연결: 다른 앱으로 전환했다가 돌아와도 세션이 유지되며, Wi-Fi ↔ 모바일 데이터 전환으로 끊긴 뒤 `Reconnect` 1탭으로 원격 `tmux` 세션에 복귀한다.
 - [ ] 실기기 저장소 암호화: Room 데이터베이스 파일에 평문 비밀번호나 개인키가 남지 않는다.
-
-### Phase 2 추가 후 검증 항목
-- [ ] `tmux` SGR 마우스 모드: 서버에서 `set -g mouse on`을 켠 상태에서 세로 드래그로 스크롤하고 상태 표시줄의 윈도우 이름을 탭해 전환한다.
+- [ ] 실기기 터치 커서 이동 및 `tmux` 마우스 모드: 일반 셸에서 현재 줄을 탭해 커서를 이동하고, `tmux` `set -g mouse on`에서 상태바 윈도우 탭 클릭·패인 포커스·한 손가락 세로 스크롤이 동작한다.

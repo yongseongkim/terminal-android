@@ -235,3 +235,8 @@ data class TerminalSize(
         val DEFAULT = TerminalSize(columns = 80, rows = 24)
     }
 }
+
+data class TerminalCell(
+    val col: Int,
+    val row: Int,
+)
