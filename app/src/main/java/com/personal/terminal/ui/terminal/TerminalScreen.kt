@@ -1,0 +1,593 @@
+package com.personal.terminal.ui.terminal
+
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.personal.terminal.adapter.terminal.TermlibTerminalSink
+import com.personal.terminal.domain.input.SwipeDirection
+import com.personal.terminal.domain.input.TerminalUiEvent
+import com.personal.terminal.domain.input.TerminalUiReducer
+import com.personal.terminal.domain.input.TerminalUiState
+import com.personal.terminal.domain.input.TmuxInputEncoder
+import com.personal.terminal.domain.input.TwoFingerSwipeClassifier
+import com.personal.terminal.domain.model.ExtraKeyButton
+import com.personal.terminal.domain.model.KeyChord
+import com.personal.terminal.domain.model.TerminalSettings
+import com.personal.terminal.domain.model.TwoFingerSwipeAction
+import com.personal.terminal.domain.ssh.HostKeyDecision
+import com.personal.terminal.domain.ssh.HostKeyVerificationRequest
+import com.personal.terminal.domain.ssh.PasswordPromptRequest
+import com.personal.terminal.domain.ssh.SessionStatus
+import com.personal.terminal.domain.ssh.SshSessionController
+import com.personal.terminal.ui.theme.TerminalThemes
+import org.connectbot.terminal.ModifierManager
+import org.connectbot.terminal.Terminal
+
+@Composable
+fun TerminalScreen(
+    sessions: List<SshSessionController>,
+    activeSessionId: String?,
+    settings: TerminalSettings,
+    tmuxKeys: List<ExtraKeyButton>,
+    standardKeys: List<ExtraKeyButton>,
+    onSelectSession: (String) -> Unit,
+    onCloseSession: (String) -> Unit,
+    onCycleSession: (Int) -> Unit,
+    onBackToHosts: () -> Unit,
+) {
+    val activeSession = sessions.firstOrNull { it.id == activeSessionId } ?: sessions.firstOrNull()
+    if (activeSession == null) {
+        LaunchedEffect(Unit) { onBackToHosts() }
+        return
+    }
+
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+
+    val hasHardwareKeyboard = configuration.keyboard != Configuration.KEYBOARD_NOKEYS &&
+        configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+
+    val status by activeSession.status.collectAsState()
+    val hostKeyRequest by activeSession.hostKeyRequest.collectAsState()
+    val passwordPrompt by activeSession.passwordPrompt.collectAsState()
+
+    val effectiveTheme = remember(activeSession.host.themeId, settings.themeId) {
+        TerminalThemes.byId(activeSession.host.themeId ?: settings.themeId)
+    }
+    val activeTmuxPrefix = remember(activeSession.host.tmuxPrefixOverride, settings.globalTmuxPrefix) {
+        activeSession.host.tmuxPrefixOverride ?: settings.globalTmuxPrefix
+    }
+
+    var uiState by remember(settings.startInTmuxBar) {
+        mutableStateOf(TerminalUiState.initial(settings.startInTmuxBar))
+    }
+    fun dispatch(event: TerminalUiEvent) {
+        uiState = TerminalUiReducer.reduce(uiState, event)
+    }
+
+    val focusRequester = remember(activeSession.id) { FocusRequester() }
+
+    val modifierManager = remember {
+        object : ModifierManager {
+            override fun isCtrlActive(): Boolean = uiState.ctrlState.isActive
+            override fun isAltActive(): Boolean = uiState.altState.isActive
+            override fun isShiftActive(): Boolean = false
+            override fun clearTransients() {
+                dispatch(TerminalUiEvent.ConsumeTransientModifiers)
+            }
+        }
+    }
+
+    val showExtraBar = uiState.shouldShowExtraBar(hasHardwareKeyboard, settings.hardwareKeyboardBarMode)
+    val effectiveBarMode = uiState.effectiveBarMode(hasHardwareKeyboard, settings.hardwareKeyboardBarMode)
+    val swipeThresholdPx = with(density) { 72.dp.toPx() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(effectiveTheme.background)
+            .systemBarsPadding()
+            .imePadding(),
+    ) {
+        AnimatedVisibility(visible = !uiState.focusMode) {
+            SessionTabStrip(
+                sessions = sessions,
+                activeSessionId = activeSession.id,
+                hasHardwareKeyboard = hasHardwareKeyboard,
+                onSelect = onSelectSession,
+                onClose = onCloseSession,
+                onBackToHosts = onBackToHosts,
+                onToggleExtraBar = { dispatch(TerminalUiEvent.ToggleExtraBarOverride) },
+                onToggleSoftKeyboard = { dispatch(TerminalUiEvent.ToggleSoftKeyboardOverride) },
+                onEnterFocusMode = { dispatch(TerminalUiEvent.SetFocusMode(true)) },
+            )
+        }
+
+        val disconnected = status as? SessionStatus.Disconnected
+        AnimatedVisibility(visible = disconnected != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF3A1D24))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = disconnected?.reason ?: "Disconnected",
+                    color = Color(0xFFFFD9E2),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = { activeSession.reconnect() },
+                    color = Color(0xFF89B4FA),
+                    shape = RoundedCornerShape(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = Color(0xFF11111B),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Reconnect",
+                            color = Color(0xFF11111B),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .pointerInput(activeSession.id, settings.twoFingerSwipeAction, activeTmuxPrefix) {
+                    if (settings.twoFingerSwipeAction == TwoFingerSwipeAction.DISABLED) return@pointerInput
+
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var startX1: Float? = null
+                        var startX2: Float? = null
+                        var startY1: Float? = null
+                        var startY2: Float? = null
+                        var triggered = false
+
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) break
+
+                            if (pressed.size == 2 && !triggered) {
+                                val p1 = pressed[0].position
+                                val p2 = pressed[1].position
+                                if (startX1 == null) {
+                                    startX1 = p1.x
+                                    startY1 = p1.y
+                                    startX2 = p2.x
+                                    startY2 = p2.y
+                                } else {
+                                    val direction = TwoFingerSwipeClassifier.classify(
+                                        dx1 = p1.x - startX1,
+                                        dy1 = p1.y - startY1!!,
+                                        dx2 = p2.x - startX2!!,
+                                        dy2 = p2.y - startY2!!,
+                                        thresholdPx = swipeThresholdPx,
+                                    )
+                                    if (direction != null) {
+                                        triggered = true
+                                        pressed.forEach { it.consume() }
+                                        when (settings.twoFingerSwipeAction) {
+                                            TwoFingerSwipeAction.TMUX_WINDOWS -> {
+                                                val key = if (direction == SwipeDirection.LEFT) "n" else "p"
+                                                activeSession.sendChunks(
+                                                    TmuxInputEncoder.encodeTmuxMacro(
+                                                        activeTmuxPrefix,
+                                                        KeyChord.Literal(key),
+                                                    ),
+                                                    settings.tmuxMacroDelayMs.toLong(),
+                                                )
+                                            }
+                                            TwoFingerSwipeAction.SSH_TABS -> {
+                                                onCycleSession(if (direction == SwipeDirection.LEFT) 1 else -1)
+                                            }
+                                            TwoFingerSwipeAction.DISABLED -> Unit
+                                        }
+                                    }
+                                }
+                            } else if (pressed.size != 2) {
+                                startX1 = null
+                            }
+                        }
+                    }
+                },
+        ) {
+            val termlibSink = activeSession.sink as? TermlibTerminalSink
+            if (termlibSink != null) {
+                Terminal(
+                    terminalEmulator = termlibSink.emulator,
+                    modifier = Modifier.fillMaxSize(),
+                    initialFontSize = settings.fontSizeSp.sp,
+                    minFontSize = TerminalSettings.MIN_FONT_SIZE_SP.sp,
+                    maxFontSize = TerminalSettings.MAX_FONT_SIZE_SP.sp,
+                    backgroundColor = effectiveTheme.background,
+                    foregroundColor = effectiveTheme.foreground,
+                    keyboardEnabled = true,
+                    showSoftKeyboard = uiState.shouldShowSoftKeyboard(hasHardwareKeyboard),
+                    focusRequester = focusRequester,
+                    modifierManager = modifierManager,
+                )
+            }
+
+            if (uiState.focusMode) {
+                Surface(
+                    onClick = { dispatch(TerminalUiEvent.SetFocusMode(false)) },
+                    color = Color(0xAA181825),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(32.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.FullscreenExit,
+                            contentDescription = "Exit Focus Mode",
+                            tint = Color(0xFFCDD6F4),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = showExtraBar) {
+            ExtraKeysBar(
+                uiState = uiState,
+                effectiveBarMode = effectiveBarMode,
+                activeTmuxPrefix = activeTmuxPrefix,
+                tmuxKeys = tmuxKeys,
+                standardKeys = standardKeys,
+                onEvent = ::dispatch,
+                onSendChunks = { chunks ->
+                    activeSession.sendChunks(chunks, settings.tmuxMacroDelayMs.toLong())
+                },
+                onPaste = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                    if (!text.isNullOrEmpty()) {
+                        activeSession.sendBytes(text.toByteArray(Charsets.UTF_8))
+                    }
+                },
+                hapticEnabled = settings.hapticFeedback,
+            )
+        }
+    }
+
+    hostKeyRequest?.let { req ->
+        HostKeyVerificationDialog(request = req)
+    }
+
+    passwordPrompt?.let { req ->
+        PasswordPromptDialog(request = req)
+    }
+}
+
+@Composable
+private fun SessionTabStrip(
+    sessions: List<SshSessionController>,
+    activeSessionId: String,
+    hasHardwareKeyboard: Boolean,
+    onSelect: (String) -> Unit,
+    onClose: (String) -> Unit,
+    onBackToHosts: () -> Unit,
+    onToggleExtraBar: () -> Unit,
+    onToggleSoftKeyboard: () -> Unit,
+    onEnterFocusMode: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .background(Color(0xFF11111B))
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBackToHosts, modifier = Modifier.size(36.dp)) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back to Hosts",
+                tint = Color(0xFFCDD6F4),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            sessions.forEach { session ->
+                val isSelected = session.id == activeSessionId
+                val st by session.status.collectAsState()
+                val dotColor = when (st) {
+                    SessionStatus.Connected -> Color(0xFFA6E3A1)
+                    SessionStatus.Connecting -> Color(0xFFF9E2AF)
+                    is SessionStatus.Disconnected -> Color(0xFFF38BA8)
+                }
+
+                Surface(
+                    color = if (isSelected) Color(0xFF24273A) else Color(0xFF181825),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .height(30.dp)
+                        .clickable { onSelect(session.id) },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 8.dp, end = 4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = session.host.label,
+                            color = if (isSelected) Color(0xFFCDD6F4) else Color(0xFFA6ADC8),
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .clickable { onClose(session.id) },
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Close Tab",
+                                tint = Color(0xFFA6ADC8),
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            IconButton(onClick = onBackToHosts, modifier = Modifier.size(30.dp)) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = "New Connection",
+                    tint = Color(0xFF89B4FA),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        if (hasHardwareKeyboard) {
+            IconButton(onClick = onToggleExtraBar, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    Icons.Default.Keyboard,
+                    contentDescription = "Toggle Extra Keys Bar",
+                    tint = Color(0xFF89B4FA),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            IconButton(onClick = onToggleSoftKeyboard, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    Icons.Default.Keyboard,
+                    contentDescription = "Toggle Keyboard",
+                    tint = Color(0xFFA6ADC8),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        IconButton(onClick = onEnterFocusMode, modifier = Modifier.size(34.dp)) {
+            Icon(
+                Icons.Default.Fullscreen,
+                contentDescription = "Focus Mode",
+                tint = Color(0xFFA6ADC8),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HostKeyVerificationDialog(request: HostKeyVerificationRequest) {
+    AlertDialog(
+        onDismissRequest = { request.response.complete(HostKeyDecision.REJECT) },
+        icon = if (request.isMismatch) {
+            { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) }
+        } else null,
+        title = {
+            Text(
+                text = if (request.isMismatch) "HOST KEY CHANGED!" else "Trust Host Key?",
+                color = if (request.isMismatch) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (request.isMismatch) {
+                        "WARNING: The host key for ${request.hostPortKey} has changed! This could indicate a man-in-the-middle attack or a server reinstall."
+                    } else {
+                        "First time connecting to ${request.hostPortKey}. Verify the server's fingerprint before trusting:"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Surface(
+                    color = Color(0xFF11111B),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "Algorithm: ${request.keyAlgorithm}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = Color(0xFF89B4FA),
+                        )
+                        Text(
+                            text = "New: ${request.fingerprintSha256}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            color = Color(0xFFCDD6F4),
+                        )
+                        if (request.previousFingerprint != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Old: ${request.previousFingerprint}",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                color = Color(0xFFF38BA8),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                colors = if (request.isMismatch) {
+                    ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
+                onClick = { request.response.complete(HostKeyDecision.TRUST) },
+            ) {
+                Text(if (request.isMismatch) "Replace Trusted Key" else "Trust & Connect")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { request.response.complete(HostKeyDecision.REJECT) }) {
+                Text("Reject")
+            }
+        },
+    )
+}
+
+@Composable
+private fun PasswordPromptDialog(request: PasswordPromptRequest) {
+    var password by remember(request) { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { request.response.complete(null) },
+        title = { Text(request.title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = request.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { request.response.complete(password) }) {
+                Text("Connect")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { request.response.complete(null) }) {
+                Text("Cancel")
+            }
+        },
+    )
+}

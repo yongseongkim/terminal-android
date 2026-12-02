@@ -1,0 +1,247 @@
+package com.personal.terminal.ui.navigation
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.personal.terminal.AppContainer
+import com.personal.terminal.domain.model.BarMode
+import com.personal.terminal.domain.model.TerminalSettings
+import com.personal.terminal.ui.hosts.HostsScreen
+import com.personal.terminal.ui.keychain.KeychainScreen
+import com.personal.terminal.ui.settings.SettingsScreen
+import com.personal.terminal.ui.terminal.TerminalScreen
+import kotlinx.coroutines.launch
+
+private object Routes {
+    const val HOSTS = "hosts"
+    const val KEYCHAIN = "keychain"
+    const val SETTINGS = "settings"
+    const val TERMINAL = "terminal"
+}
+
+private data class BottomTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+)
+
+private val bottomTabs = listOf(
+    BottomTab(Routes.HOSTS, "Hosts", Icons.Default.Dns),
+    BottomTab(Routes.KEYCHAIN, "Keychain", Icons.Default.Key),
+    BottomTab(Routes.SETTINGS, "Settings", Icons.Default.Settings),
+)
+
+@Composable
+fun TerminalRoot(
+    container: AppContainer,
+    openTerminalTrigger: Int,
+) {
+    val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
+
+    val hosts by container.vaultStore.hosts.collectAsState(initial = emptyList())
+    val identities by container.vaultStore.identities.collectAsState(initial = emptyList())
+    val knownHosts by container.vaultStore.knownHosts.collectAsState(initial = emptyList())
+    val allExtraKeys by container.vaultStore.allExtraKeys.collectAsState(initial = emptyList())
+    val tmuxKeys by container.vaultStore.extraKeys(BarMode.TMUX).collectAsState(initial = emptyList())
+    val standardKeys by container.vaultStore.extraKeys(BarMode.STANDARD).collectAsState(initial = emptyList())
+    val settings by container.preferences.settingsFlow.collectAsState(initial = TerminalSettings())
+
+    val sessions by container.sessionManager.sessions.collectAsState()
+    val activeSessionId by container.sessionManager.activeSessionId.collectAsState()
+
+    val navBackStack by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStack?.destination?.route
+    val showBottomBar = currentRoute != Routes.TERMINAL
+
+    LaunchedEffect(openTerminalTrigger) {
+        if (openTerminalTrigger > 0 && sessions.isNotEmpty()) {
+            navController.navigate(Routes.TERMINAL) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
+                NavigationBar {
+                    bottomTabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = currentRoute == tab.route,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(Routes.HOSTS) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (showBottomBar) Modifier.padding(bottom = innerPadding.calculateBottomPadding()) else Modifier),
+        ) {
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOSTS,
+            ) {
+                composable(Routes.HOSTS) {
+                    HostsScreen(
+                        hosts = hosts,
+                        identities = identities,
+                        activeHostIds = sessions.map { it.host.id }.toSet(),
+                        activeSessionCount = sessions.size,
+                        onConnectHost = { host ->
+                            container.sessionManager.openOrFocusHost(
+                                host = host,
+                                isSavedHost = true,
+                                settings = settings,
+                            )
+                            navController.navigate(Routes.TERMINAL) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onQuickConnect = { target, tmuxAttach ->
+                            container.sessionManager.openOrFocusHost(
+                                host = target.toEphemeralHost(tmuxAttach),
+                                isSavedHost = false,
+                                settings = settings,
+                                forceNewTab = true,
+                            )
+                            navController.navigate(Routes.TERMINAL) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenActiveSessions = {
+                            navController.navigate(Routes.TERMINAL) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onSaveHost = { host ->
+                            scope.launch { container.vaultStore.upsertHost(host) }
+                        },
+                        onDeleteHost = { host ->
+                            scope.launch { container.vaultStore.deleteHost(host.id) }
+                        },
+                    )
+                }
+
+                composable(Routes.KEYCHAIN) {
+                    KeychainScreen(
+                        identities = identities,
+                        onGenerateKey = { label, alg, pass ->
+                            container.vaultStore.generateAndSaveSshKey(label, alg, pass)
+                        },
+                        onImportKey = { label, bytes, pass ->
+                            container.vaultStore.importSshKey(label, bytes, pass)
+                        },
+                        onSavePassword = { label, pass ->
+                            container.vaultStore.savePasswordIdentity(label, pass)
+                        },
+                        onDeleteIdentity = { identity ->
+                            scope.launch { container.vaultStore.deleteIdentity(identity.id) }
+                        },
+                    )
+                }
+
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        settings = settings,
+                        extraKeys = allExtraKeys,
+                        knownHosts = knownHosts,
+                        onSetTmuxPrefix = { prefix ->
+                            scope.launch { container.preferences.setGlobalTmuxPrefix(prefix) }
+                        },
+                        onSetTheme = { themeId ->
+                            scope.launch {
+                                container.preferences.setThemeId(themeId)
+                                container.sessionManager.applyGlobalTheme(themeId)
+                            }
+                        },
+                        onSetFontSize = { size ->
+                            scope.launch { container.preferences.setFontSizeSp(size) }
+                        },
+                        onSetSwipeAction = { action ->
+                            scope.launch { container.preferences.setTwoFingerSwipeAction(action) }
+                        },
+                        onSetHardwareBarMode = { mode ->
+                            scope.launch { container.preferences.setHardwareKeyboardBarMode(mode) }
+                        },
+                        onSetStartInTmuxBar = { enabled ->
+                            scope.launch { container.preferences.setStartInTmuxBar(enabled) }
+                        },
+                        onSetHapticFeedback = { enabled ->
+                            scope.launch { container.preferences.setHapticFeedback(enabled) }
+                        },
+                        onToggleExtraKey = { key, enabled ->
+                            scope.launch {
+                                container.vaultStore.upsertExtraKey(key.copy(enabled = enabled))
+                            }
+                        },
+                        onAddCustomExtraKey = { key ->
+                            scope.launch { container.vaultStore.upsertExtraKey(key) }
+                        },
+                        onDeleteExtraKey = { id ->
+                            scope.launch { container.vaultStore.deleteExtraKey(id) }
+                        },
+                        onResetExtraKeys = {
+                            scope.launch { container.vaultStore.resetExtraKeysToDefaults() }
+                        },
+                        onDeleteKnownHost = { key ->
+                            scope.launch { container.vaultStore.deleteKnownHost(key) }
+                        },
+                    )
+                }
+
+                composable(Routes.TERMINAL) {
+                    TerminalScreen(
+                        sessions = sessions,
+                        activeSessionId = activeSessionId,
+                        settings = settings,
+                        tmuxKeys = tmuxKeys,
+                        standardKeys = standardKeys,
+                        onSelectSession = { container.sessionManager.selectSession(it) },
+                        onCloseSession = { id ->
+                            container.sessionManager.closeSession(id)
+                            if (container.sessionManager.sessions.value.isEmpty()) {
+                                navController.popBackStack(Routes.HOSTS, inclusive = false)
+                            }
+                        },
+                        onCycleSession = { delta -> container.sessionManager.cycleSession(delta) },
+                        onBackToHosts = {
+                            navController.popBackStack(Routes.HOSTS, inclusive = false)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
