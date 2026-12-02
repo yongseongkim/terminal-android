@@ -1,15 +1,19 @@
 package com.personal.terminal.adapter.terminal
 
 import android.content.Context
+import android.os.Build
 import android.text.Editable
 import android.text.InputType
 import android.text.Selection
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.personal.terminal.domain.input.ImeCompositionEngine
 
 /**
@@ -48,16 +52,36 @@ class TerminalImeInputView(context: Context) : View(context) {
         return connection
     }
 
+    fun isImeVisible(): Boolean {
+        val insets = ViewCompat.getRootWindowInsets(this) ?: return false
+        return insets.isVisible(WindowInsetsCompat.Type.ime())
+    }
+
     fun showIme() {
         requestFocus()
         post {
+            requestFocus()
             imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                windowInsetsController?.show(WindowInsets.Type.ime())
+            }
         }
     }
 
     fun hideIme() {
         flushComposing(restartIme = false)
         imm.hideSoftInputFromWindow(windowToken, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowInsetsController?.hide(WindowInsets.Type.ime())
+        }
+    }
+
+    fun toggleIme() {
+        if (isImeVisible()) {
+            hideIme()
+        } else {
+            showIme()
+        }
     }
 
     /**

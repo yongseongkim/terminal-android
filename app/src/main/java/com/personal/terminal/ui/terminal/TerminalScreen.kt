@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -96,6 +98,7 @@ import org.connectbot.terminal.ModifierManager
 import org.connectbot.terminal.SelectionController
 import org.connectbot.terminal.Terminal
 import kotlin.math.abs
+import kotlin.math.hypot
 
 @Composable
 fun TerminalScreen(
@@ -118,7 +121,17 @@ fun TerminalScreen(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
-    val touchSlopPx = LocalViewConfiguration.current.touchSlop
+    val baseViewConfig = LocalViewConfiguration.current
+    val touchSlopPx = baseViewConfig.touchSlop
+    // termlib 0.0.9는 프레임당 이동량으로 touchSlop을 비교하므로 120Hz 스크롤 중
+    // 롱프레스 셀렉션이 오발동하지 않도록 터미널 내부 touchSlop을 낮추고 롱프레스 기준을 500ms 이상으로 확보한다.
+    val terminalViewConfig = remember(baseViewConfig, density) {
+        val perFrameSlopPx = with(density) { 1.5.dp.toPx() }
+        object : ViewConfiguration by baseViewConfig {
+            override val touchSlop: Float = perFrameSlopPx
+            override val longPressTimeoutMillis: Long = maxOf(baseViewConfig.longPressTimeoutMillis, 500L)
+        }
+    }
 
     val hasHardwareKeyboard = configuration.keyboard != Configuration.KEYBOARD_NOKEYS &&
         configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
@@ -206,7 +219,7 @@ fun TerminalScreen(
                     if (hasHardwareKeyboard) {
                         dispatch(TerminalUiEvent.ToggleSoftKeyboardOverride)
                     } else {
-                        imeInputView?.showIme()
+                        imeInputView?.toggleIme()
                     }
                 },
                 onEnterFocusMode = { dispatch(TerminalUiEvent.SetFocusMode(true)) },
@@ -274,6 +287,7 @@ fun TerminalScreen(
                         var startY2: Float? = null
                         var twoFingerTriggered = false
                         val singleStartPos = firstDown.position
+                        var singleMovedPastSlop = false
                         var wheelDragActive = false
                         var wheelAccumY = 0f
                         var prevSingleY = firstDown.position.y
@@ -281,31 +295,47 @@ fun TerminalScreen(
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val pressed = event.changes.filter { it.pressed }
-                            if (pressed.isEmpty()) break
+                            if (pressed.isEmpty()) {
+                                if (singleMovedPastSlop && latestSelectionController.value?.isSelectionActive == true) {
+                                    latestSelectionController.value?.clearSelection()
+                                }
+                                break
+                            }
 
                             if (pressed.size == 1 && !twoFingerTriggered) {
                                 val p = pressed[0]
+                                val totalDx = p.position.x - singleStartPos.x
+                                val totalDy = p.position.y - singleStartPos.y
+                                val selecting = latestSelectionController.value?.isSelectionActive == true
+
+                                if (!singleMovedPastSlop && !selecting && hypot(totalDx, totalDy) > touchSlopPx) {
+                                    singleMovedPastSlop = true
+                                }
+                                // 스크롤이 이미 시작된 제스처에서는 termlib 롱프레스 타이머가 늦게 발동해도 셀렉션을 즉시 해제한다.
+                                if (singleMovedPastSlop && selecting) {
+                                    latestSelectionController.value?.clearSelection()
+                                }
+
                                 if (!wheelDragActive) {
                                     lastSingleTouchPos = p.position
                                 }
 
                                 val curMouse = latestMouseState.value
                                 val curSettings = latestSettings.value
-                                val selecting = latestSelectionController.value?.isSelectionActive == true
                                 if (
                                     curSettings.touchCursorEnabled &&
                                     curMouse.mouseTrackingEnabled &&
                                     curMouse.alternateScreen &&
                                     !selecting
                                 ) {
-                                    val totalDx = p.position.x - singleStartPos.x
-                                    val totalDy = p.position.y - singleStartPos.y
+                                    var justActivatedWheel = false
                                     if (
                                         !wheelDragActive &&
                                         abs(totalDy) > touchSlopPx &&
                                         abs(totalDy) > abs(totalDx) * 1.4f
                                     ) {
                                         wheelDragActive = true
+                                        justActivatedWheel = true
                                         lastSingleTouchPos = null
                                     }
                                     if (wheelDragActive) {
@@ -335,7 +365,10 @@ fun TerminalScreen(
                                             }
                                             wheelAccumY += if (scrollUp) -stepPx else stepPx
                                         }
-                                        p.consume()
+                                        // 첫 전환 프레임은 termlib가 이동을 감지해 롱프레스 타이머를 취소할 수 있도록 소비하지 않는다.
+                                        if (!justActivatedWheel) {
+                                            p.consume()
+                                        }
                                     }
                                 }
                                 prevSingleY = p.position.y
@@ -409,42 +442,44 @@ fun TerminalScreen(
 
             val termlibSink = activeSession.sink as? TermlibTerminalSink
             if (termlibSink != null) {
-                Terminal(
-                    terminalEmulator = termlibSink.emulator,
-                    modifier = Modifier.fillMaxSize(),
-                    initialFontSize = settings.fontSizeSp.sp,
-                    minFontSize = TerminalSettings.MIN_FONT_SIZE_SP.sp,
-                    maxFontSize = TerminalSettings.MAX_FONT_SIZE_SP.sp,
-                    backgroundColor = effectiveTheme.background,
-                    foregroundColor = effectiveTheme.foreground,
-                    keyboardEnabled = true,
-                    showSoftKeyboard = false,
-                    focusRequester = focusRequester,
-                    onTerminalTap = {
-                        val pos = lastSingleTouchPos
-                        if (pos != null) {
-                            val cell = TerminalTouchRouter.pixelToCell(
-                                xPx = pos.x,
-                                yPx = pos.y,
-                                widthPx = terminalBoxSize.width,
-                                heightPx = terminalBoxSize.height,
-                                terminalSize = activeSession.sink.currentSize,
-                            )
-                            if (cell != null) {
-                                imeInputView?.flushComposing(restartIme = true)
-                                activeSession.handleTerminalTap(
-                                    tapped = cell,
-                                    touchCursorEnabled = settings.touchCursorEnabled,
+                CompositionLocalProvider(LocalViewConfiguration provides terminalViewConfig) {
+                    Terminal(
+                        terminalEmulator = termlibSink.emulator,
+                        modifier = Modifier.fillMaxSize(),
+                        initialFontSize = settings.fontSizeSp.sp,
+                        minFontSize = TerminalSettings.MIN_FONT_SIZE_SP.sp,
+                        maxFontSize = TerminalSettings.MAX_FONT_SIZE_SP.sp,
+                        backgroundColor = effectiveTheme.background,
+                        foregroundColor = effectiveTheme.foreground,
+                        keyboardEnabled = hasHardwareKeyboard,
+                        showSoftKeyboard = false,
+                        focusRequester = focusRequester,
+                        onTerminalTap = {
+                            val pos = lastSingleTouchPos
+                            if (pos != null) {
+                                val cell = TerminalTouchRouter.pixelToCell(
+                                    xPx = pos.x,
+                                    yPx = pos.y,
+                                    widthPx = terminalBoxSize.width,
+                                    heightPx = terminalBoxSize.height,
+                                    terminalSize = activeSession.sink.currentSize,
                                 )
+                                if (cell != null) {
+                                    imeInputView?.flushComposing(restartIme = true)
+                                    activeSession.handleTerminalTap(
+                                        tapped = cell,
+                                        touchCursorEnabled = settings.touchCursorEnabled,
+                                    )
+                                }
                             }
-                        }
-                        if (wantSoftKeyboard) {
-                            imeInputView?.showIme()
-                        }
-                    },
-                    modifierManager = modifierManager,
-                    onSelectionControllerAvailable = { selectionController = it },
-                )
+                            if (wantSoftKeyboard) {
+                                imeInputView?.showIme()
+                            }
+                        },
+                        modifierManager = modifierManager,
+                        onSelectionControllerAvailable = { selectionController = it },
+                    )
+                }
             }
 
             if (uiState.focusMode) {
