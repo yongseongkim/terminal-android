@@ -1,6 +1,7 @@
 package com.personal.terminal.ui.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -10,6 +11,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -72,7 +76,16 @@ fun TerminalRoot(
 
     val navBackStack by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStack?.destination?.route
-    val showBottomBar = currentRoute != Routes.TERMINAL
+    val showNav = currentRoute != Routes.TERMINAL
+    val useNavigationRail = LocalConfiguration.current.screenWidthDp >= 600
+
+    fun navigateToTab(route: String) {
+        navController.navigate(route) {
+            popUpTo(Routes.HOSTS) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     LaunchedEffect(openTerminalTrigger) {
         if (openTerminalTrigger > 0 && sessions.isNotEmpty()) {
@@ -84,18 +97,12 @@ fun TerminalRoot(
 
     Scaffold(
         bottomBar = {
-            if (showBottomBar) {
+            if (showNav && !useNavigationRail) {
                 NavigationBar {
                     bottomTabs.forEach { tab ->
                         NavigationBarItem(
                             selected = currentRoute == tab.route,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(Routes.HOSTS) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                             label = { Text(tab.label) },
                         )
@@ -104,11 +111,31 @@ fun TerminalRoot(
             }
         },
     ) { innerPadding ->
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (showBottomBar) Modifier.padding(bottom = innerPadding.calculateBottomPadding()) else Modifier),
+                .then(
+                    if (showNav && !useNavigationRail) {
+                        Modifier.padding(bottom = innerPadding.calculateBottomPadding())
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
+            if (showNav && useNavigationRail) {
+                NavigationRail {
+                    bottomTabs.forEach { tab ->
+                        NavigationRailItem(
+                            selected = currentRoute == tab.route,
+                            onClick = { navigateToTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = Routes.HOSTS,
@@ -241,6 +268,7 @@ fun TerminalRoot(
                         },
                     )
                 }
+            }
             }
         }
     }

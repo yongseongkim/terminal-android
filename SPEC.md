@@ -258,9 +258,8 @@
 ## 5. 화면 구성
 
 ### 내비게이션
-- 하단 `NavigationBar`에 `Hosts`, `Keychain`, `Settings` 3개 탭을 둔다.
-- `Terminal` 화면에 들어가면 하단 바를 숨겨 세로 화면을 최대한 확보한다.
-- 태블릿용 `NavigationRail`은 Phase 2에서 확장한다.
+- 하단 `NavigationBar`에 `Hosts`, `Keychain`, `Settings` 3개 탭을 두며, 가로 폭 `600dp` 이상(폴더블 펼침·태블릿)에서는 좌측 `NavigationRail`로 자동 전환한다.
+- `Terminal` 화면에 들어가면 내비게이션 바를 숨겨 세로 화면을 최대한 확보한다.
 
 ### 터미널 화면 배치(세로 기준)
 
@@ -362,11 +361,11 @@ ExtraKeyButton(
 1. BouncyCastle 프로바이더 교체(`TerminalApp.kt`)
    Android가 기본으로 넣은 축소판 BouncyCastle에는 Ed25519 지원이 빠져 있으므로 앱 시작 시 기존 `BC` 프로바이더를 제거하고 `bcprov-jdk18on`을 등록한다.
 2. IME 인셋과 PTY 크기 동기화(`MainActivity.kt`, `TerminalScreen.kt`, `SshSessionController.kt`)
-   `enableEdgeToEdge`와 `systemBarsPadding().imePadding()`으로 확장 키 바가 소프트 키보드 위에 틈 없이 붙도록 하고, 뷰포트 크기 변화는 `80ms` 디바운스 후 `SshShellConnection.resizePty`로 전달한다.
+   `enableEdgeToEdge`와 `safeDrawingPadding()`으로 상태바·내비게이션 바·가로 카메라 컷아웃·소프트 키보드를 모두 피하면서 확장 키 바가 소프트 키보드 위에 틈 없이 붙도록 하고, 뷰포트 크기 변화는 `80ms` 디바운스 후 `SshShellConnection.resizePty`로 전달한다.
 3. 메인 스레드 비차단(`SshSessionController.kt`, `JschSshTransport.kt`)
    SSH 핸드셰이크, Known Hosts 조회, 소켓 읽기·쓰기는 모두 `Dispatchers.IO`에서 수행하며, 송신 바이트는 `Channel<OutboundWrite>`를 통해 순차 전송한다.
 4. 액티비티 재생성 방지(`AndroidManifest.xml`)
-   `MainActivity`에 `configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"`를 지정해 외장 키보드 연결이나 화면 회전 시 터미널 입력 포커스가 끊기지 않게 한다.
+   `MainActivity`에 `resizeableActivity="true"`와 `configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|density|uiMode|fontScale"`를 지정해 폴더블 접힘·펼침, 화면 회전, 외장 키보드 연결 시 터미널 입력 포커스와 UI 상태가 초기화되지 않게 한다.
 
 ---
 
