@@ -26,5 +26,8 @@ data class PasswordPromptRequest(
 sealed interface SessionStatus {
     data object Connecting : SessionStatus
     data object Connected : SessionStatus
-    data class Disconnected(val reason: String? = null) : SessionStatus
+    data class Disconnected(
+        val reason: String? = null,
+        val isUserCancelled: Boolean = false,
+    ) : SessionStatus
 }

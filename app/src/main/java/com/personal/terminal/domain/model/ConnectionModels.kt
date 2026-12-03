@@ -240,3 +240,83 @@ data class TerminalCell(
     val col: Int,
     val row: Int,
 )
+
+data class CommandSnippet(
+    val id: String = UUID.randomUUID().toString(),
+    val label: String,
+    val command: String,
+    val tag: String? = null,
+    val appendNewline: Boolean = true,
+    val updatedAt: Long = System.currentTimeMillis(),
+) {
+    fun toPayloadBytes(execute: Boolean = appendNewline): ByteArray {
+        val normalized = command.replace("\r\n", "\r").replace("\n", "\r")
+        val body = if (execute && !normalized.endsWith("\r")) "$normalized\r" else normalized
+        return body.toByteArray(Charsets.UTF_8)
+    }
+
+    companion object {
+        fun create(
+            id: String = UUID.randomUUID().toString(),
+            label: String,
+            command: String,
+            tag: String? = null,
+            appendNewline: Boolean = true,
+            updatedAt: Long = System.currentTimeMillis(),
+        ): Result<CommandSnippet> {
+            val cleanLabel = label.trim()
+            if (cleanLabel.isEmpty()) {
+                return Result.failure(ValidationException(ValidationError.BlankSnippetLabel))
+            }
+            val cleanCommand = command.trimEnd(' ', '\t')
+            if (cleanCommand.isBlank()) {
+                return Result.failure(ValidationException(ValidationError.BlankSnippetCommand))
+            }
+            return Result.success(
+                CommandSnippet(
+                    id = id,
+                    label = cleanLabel,
+                    command = cleanCommand,
+                    tag = tag?.trim()?.takeIf { it.isNotEmpty() },
+                    appendNewline = appendNewline,
+                    updatedAt = updatedAt,
+                ),
+            )
+        }
+
+        fun defaultSnippets(): List<CommandSnippet> = listOf(
+            CommandSnippet(
+                id = "snip_tmux_ls",
+                label = "tmux sessions",
+                command = "tmux ls",
+                tag = "tmux",
+                appendNewline = true,
+                updatedAt = 4L,
+            ),
+            CommandSnippet(
+                id = "snip_git_status",
+                label = "git status",
+                command = "git status -sb",
+                tag = "git",
+                appendNewline = true,
+                updatedAt = 3L,
+            ),
+            CommandSnippet(
+                id = "snip_disk_free",
+                label = "Disk usage",
+                command = "df -h",
+                tag = "system",
+                appendNewline = true,
+                updatedAt = 2L,
+            ),
+            CommandSnippet(
+                id = "snip_docker_ps",
+                label = "docker ps",
+                command = "docker ps --format \"table {{.Names}}\\t{{.Status}}\\t{{.Ports}}\"",
+                tag = "docker",
+                appendNewline = true,
+                updatedAt = 1L,
+            ),
+        )
+    }
+}

@@ -78,3 +78,21 @@ interface ExtraKeyDao {
         upsertAll(items)
     }
 }
+
+@Dao
+interface SnippetDao {
+    @Query("SELECT * FROM snippets ORDER BY updatedAt DESC, label ASC")
+    fun observeAll(): Flow<List<SnippetRow>>
+
+    @Query("SELECT COUNT(*) FROM snippets")
+    suspend fun count(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(snippet: SnippetRow)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<SnippetRow>)
+
+    @Query("DELETE FROM snippets WHERE id = :id")
+    suspend fun deleteById(id: String)
+}

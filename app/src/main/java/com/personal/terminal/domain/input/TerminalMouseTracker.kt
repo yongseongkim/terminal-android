@@ -4,6 +4,7 @@ data class TerminalMouseState(
     val mouseTrackingEnabled: Boolean = false,
     val sgrEncoding: Boolean = false,
     val alternateScreen: Boolean = false,
+    val bracketedPasteEnabled: Boolean = false,
 )
 
 /**
@@ -27,6 +28,7 @@ class TerminalMouseTracker {
     private var anyEventTracking = false
     private var sgrEncoding = false
     private var alternateScreen = false
+    private var bracketedPaste = false
 
     @Volatile
     var state: TerminalMouseState = TerminalMouseState()
@@ -41,6 +43,7 @@ class TerminalMouseTracker {
         anyEventTracking = false
         sgrEncoding = false
         alternateScreen = false
+        bracketedPaste = false
         state = TerminalMouseState()
     }
 
@@ -99,12 +102,14 @@ class TerminalMouseTracker {
                 1003 -> anyEventTracking = enabled
                 1006 -> sgrEncoding = enabled
                 47, 1047, 1049 -> alternateScreen = enabled
+                2004 -> bracketedPaste = enabled
             }
         }
         state = TerminalMouseState(
             mouseTrackingEnabled = x10Tracking || buttonTracking || anyEventTracking,
             sgrEncoding = sgrEncoding,
             alternateScreen = alternateScreen,
+            bracketedPasteEnabled = bracketedPaste,
         )
     }
 

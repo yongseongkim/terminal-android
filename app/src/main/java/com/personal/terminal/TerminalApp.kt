@@ -18,7 +18,8 @@ class TerminalApp : Application() {
     override fun onCreate() {
         super.onCreate()
         registerBouncyCastle()
-        container = AppContainer(this)
+        container = AppContainer(this, appScope)
+        container.networkReconnectObserver.start()
         appScope.launch {
             container.vaultStore.ensureDefaultsSeeded()
         }

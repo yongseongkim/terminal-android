@@ -66,6 +66,7 @@ fun TerminalRoot(
     val identities by container.vaultStore.identities.collectAsState(initial = emptyList())
     val knownHosts by container.vaultStore.knownHosts.collectAsState(initial = emptyList())
     val extraKeys by container.vaultStore.extraKeys.collectAsState(initial = emptyList())
+    val snippets by container.vaultStore.snippets.collectAsState(initial = emptyList())
     val settings by container.preferences.settingsFlow.collectAsState(initial = TerminalSettings())
 
     val sessions by container.sessionManager.sessions.collectAsState()
@@ -200,6 +201,7 @@ fun TerminalRoot(
                     SettingsScreen(
                         settings = settings,
                         extraKeys = extraKeys,
+                        snippets = snippets,
                         knownHosts = knownHosts,
                         onSetTmuxPrefix = { prefix ->
                             scope.launch { container.preferences.setGlobalTmuxPrefix(prefix) }
@@ -209,6 +211,9 @@ fun TerminalRoot(
                                 container.preferences.setThemeId(themeId)
                                 container.sessionManager.applyGlobalTheme(themeId)
                             }
+                        },
+                        onSetFontId = { fontId ->
+                            scope.launch { container.preferences.setFontId(fontId) }
                         },
                         onSetFontSize = { size ->
                             scope.launch { container.preferences.setFontSizeSp(size) }
@@ -222,6 +227,15 @@ fun TerminalRoot(
                         onSetTouchCursorEnabled = { enabled ->
                             scope.launch { container.preferences.setTouchCursorEnabled(enabled) }
                         },
+                        onSetBracketedPaste = { enabled ->
+                            scope.launch { container.preferences.setBracketedPasteEnabled(enabled) }
+                        },
+                        onSetAutoReconnect = { enabled ->
+                            scope.launch { container.preferences.setAutoReconnectOnNetworkChange(enabled) }
+                        },
+                        onSetBiometricLock = { enabled ->
+                            scope.launch { container.preferences.setBiometricLockEnabled(enabled) }
+                        },
                         onSetHapticFeedback = { enabled ->
                             scope.launch { container.preferences.setHapticFeedback(enabled) }
                         },
@@ -230,6 +244,12 @@ fun TerminalRoot(
                         },
                         onResetExtraKeys = {
                             scope.launch { container.vaultStore.resetExtraKeysToDefaults() }
+                        },
+                        onSaveSnippet = { snippet ->
+                            scope.launch { container.vaultStore.upsertSnippet(snippet) }
+                        },
+                        onDeleteSnippet = { snippet ->
+                            scope.launch { container.vaultStore.deleteSnippet(snippet.id) }
                         },
                         onDeleteKnownHost = { key ->
                             scope.launch { container.vaultStore.deleteKnownHost(key) }
@@ -243,6 +263,7 @@ fun TerminalRoot(
                         activeSessionId = activeSessionId,
                         settings = settings,
                         extraKeys = extraKeys,
+                        snippets = snippets,
                         onSelectSession = { container.sessionManager.selectSession(it) },
                         onCloseSession = { id ->
                             container.sessionManager.closeSession(id)
@@ -258,6 +279,12 @@ fun TerminalRoot(
                             navController.navigate(Routes.SETTINGS) {
                                 launchSingleTop = true
                             }
+                        },
+                        onSaveSnippet = { snippet ->
+                            scope.launch { container.vaultStore.upsertSnippet(snippet) }
+                        },
+                        onDeleteSnippet = { snippet ->
+                            scope.launch { container.vaultStore.deleteSnippet(snippet.id) }
                         },
                     )
                 }

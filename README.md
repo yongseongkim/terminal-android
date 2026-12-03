@@ -19,9 +19,10 @@ ui/ (Compose 화면·상태 없는 확장 키 바)
 
 - SSH2 연결(비밀번호, Ed25519·ECDSA 256·RSA 4096 개인키 생성 및 OpenSSH/PEM 가져오기)
 - Known Hosts SHA-256 지문 검증(TOFU 신뢰 및 키 변경 시 MITM 경고 차단)
-- 통합 키보드 단축키 바(`Ctrl`/`Alt`, `Esc`, `Tab`, `^B`, `^W`, `^C`, 방향키, `tmux` 윈도우 전환·`0~9` 번호 이동, 설정에서 순서·항목 자유 편집)
-- 터치 커서 이동 및 SGR/X10 마우스 보고(일반 셸 탭 커서 이동, `tmux` `mouse on` 상태바·패인 클릭 및 세로 휠 스크롤)
-- 두 손가락 가로 스와이프 윈도우 전환, 핀치 줌 글꼴 조절, Bluetooth/USB 외장 키보드 자동 감지
+- 통합 키보드 단축키 바(`Ctrl`/`Alt`, `Esc`, `Tab`, `^B`, `^W`, `^C`, 방향키, `tmux` 윈도우 전환·`0~9` 번호 이동, 드래그 순서 변경·프리셋 편집)
+- 터치 커서 이동, SGR/X10 마우스 보고, 브래킷 붙여넣기(`?2004`), 삼성 키보드 한글·예측 IME 조합 버퍼 처리
+- 명령 스니펫(태그 필터·하단 시트 1탭 실행/삽입), 번들 Nerd Font(`JetBrainsMono NF`, `MesloLGS NF`) 선택
+- 생체 인증 앱 잠금(`BiometricPrompt` + `FLAG_SECURE`), Wi-Fi ↔ 5G 전환 시 끊어진 세션 자동 재연결
 - 호스트별 `tmux` 자동 연결(`tmux new-session -A -s <세션명>`), 멀티 탭 전환, Foreground Service 백그라운드 세션 유지
 
 ## 빌드·검증·설치

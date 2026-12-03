@@ -12,6 +12,8 @@ sealed interface ValidationError {
     data class InvalidKeyChord(val raw: String) : ValidationError
     data object BlankExtraKeyLabel : ValidationError
     data object BlankLiteralText : ValidationError
+    data object BlankSnippetLabel : ValidationError
+    data object BlankSnippetCommand : ValidationError
 }
 
 class ValidationException(val error: ValidationError) : IllegalArgumentException(error.toString())

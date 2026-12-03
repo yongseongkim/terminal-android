@@ -54,3 +54,13 @@ data class ExtraKeyRow(
     val orderIndex: Int,
     val enabled: Boolean,
 )
+
+@Entity(tableName = "snippets")
+data class SnippetRow(
+    @PrimaryKey val id: String,
+    val label: String,
+    val command: String,
+    val tag: String?,
+    val appendNewline: Boolean,
+    val updatedAt: Long,
+)

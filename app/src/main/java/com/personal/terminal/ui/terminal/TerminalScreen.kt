@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
@@ -84,6 +85,7 @@ import com.personal.terminal.domain.input.TerminalUiReducer
 import com.personal.terminal.domain.input.TerminalUiState
 import com.personal.terminal.domain.input.TmuxInputEncoder
 import com.personal.terminal.domain.input.TwoFingerSwipeClassifier
+import com.personal.terminal.domain.model.CommandSnippet
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.KeyChord
 import com.personal.terminal.domain.model.TerminalSettings
@@ -93,6 +95,7 @@ import com.personal.terminal.domain.ssh.HostKeyVerificationRequest
 import com.personal.terminal.domain.ssh.PasswordPromptRequest
 import com.personal.terminal.domain.ssh.SessionStatus
 import com.personal.terminal.domain.ssh.SshSessionController
+import com.personal.terminal.ui.theme.TerminalFontLoader
 import com.personal.terminal.ui.theme.TerminalThemes
 import org.connectbot.terminal.ModifierManager
 import org.connectbot.terminal.SelectionController
@@ -106,11 +109,14 @@ fun TerminalScreen(
     activeSessionId: String?,
     settings: TerminalSettings,
     extraKeys: List<ExtraKeyButton>,
+    snippets: List<CommandSnippet>,
     onSelectSession: (String) -> Unit,
     onCloseSession: (String) -> Unit,
     onCycleSession: (Int) -> Unit,
     onBackToHosts: () -> Unit,
     onOpenShortcutSettings: () -> Unit,
+    onSaveSnippet: (CommandSnippet) -> Unit,
+    onDeleteSnippet: (CommandSnippet) -> Unit,
 ) {
     val activeSession = sessions.firstOrNull { it.id == activeSessionId } ?: sessions.firstOrNull()
     if (activeSession == null) {
@@ -144,6 +150,9 @@ fun TerminalScreen(
     val effectiveTheme = remember(activeSession.host.themeId, settings.themeId) {
         TerminalThemes.byId(activeSession.host.themeId ?: settings.themeId)
     }
+    val activeTypeface = remember(settings.fontId) {
+        TerminalFontLoader.typeface(context, settings.fontId)
+    }
     val activeTmuxPrefix = remember(activeSession.host.tmuxPrefixOverride, settings.globalTmuxPrefix) {
         activeSession.host.tmuxPrefixOverride ?: settings.globalTmuxPrefix
     }
@@ -159,6 +168,7 @@ fun TerminalScreen(
     var lastSingleTouchPos by remember(activeSession.id) { mutableStateOf<Offset?>(null) }
     var composingText by remember(activeSession.id) { mutableStateOf("") }
     var imeInputView by remember { mutableStateOf<TerminalImeInputView?>(null) }
+    var showSnippetsSheet by remember { mutableStateOf(false) }
 
     val wantSoftKeyboard = uiState.shouldShowSoftKeyboard(hasHardwareKeyboard)
 
@@ -207,11 +217,13 @@ fun TerminalScreen(
                 onSelect = onSelectSession,
                 onClose = onCloseSession,
                 onBackToHosts = onBackToHosts,
+                onOpenSnippets = { showSnippetsSheet = true },
                 onPaste = {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
                     if (!text.isNullOrEmpty()) {
-                        activeSession.sendBytes(text.toByteArray(Charsets.UTF_8))
+                        imeInputView?.flushComposing(restartIme = true)
+                        activeSession.pasteText(text, settings.bracketedPasteEnabled)
                     }
                 },
                 onToggleExtraBar = { dispatch(TerminalUiEvent.ToggleExtraBarOverride) },
@@ -446,6 +458,7 @@ fun TerminalScreen(
                     Terminal(
                         terminalEmulator = termlibSink.emulator,
                         modifier = Modifier.fillMaxSize(),
+                        typeface = activeTypeface,
                         initialFontSize = settings.fontSizeSp.sp,
                         minFontSize = TerminalSettings.MIN_FONT_SIZE_SP.sp,
                         maxFontSize = TerminalSettings.MAX_FONT_SIZE_SP.sp,
@@ -528,6 +541,23 @@ fun TerminalScreen(
     passwordPrompt?.let { req ->
         PasswordPromptDialog(request = req)
     }
+
+    if (showSnippetsSheet) {
+        SnippetsBottomSheet(
+            snippets = snippets,
+            onRunSnippet = { snippet ->
+                imeInputView?.flushComposing(restartIme = true)
+                activeSession.sendBytes(snippet.toPayloadBytes(execute = snippet.appendNewline))
+            },
+            onInsertSnippet = { snippet ->
+                imeInputView?.flushComposing(restartIme = true)
+                activeSession.sendBytes(snippet.toPayloadBytes(execute = false))
+            },
+            onSaveSnippet = onSaveSnippet,
+            onDeleteSnippet = onDeleteSnippet,
+            onDismiss = { showSnippetsSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -538,6 +568,7 @@ private fun SessionTabStrip(
     onSelect: (String) -> Unit,
     onClose: (String) -> Unit,
     onBackToHosts: () -> Unit,
+    onOpenSnippets: () -> Unit,
     onPaste: () -> Unit,
     onToggleExtraBar: () -> Unit,
     onToggleSoftKeyboard: () -> Unit,
@@ -629,6 +660,15 @@ private fun SessionTabStrip(
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
+
+        IconButton(onClick = onOpenSnippets, modifier = Modifier.size(34.dp)) {
+            Icon(
+                Icons.Default.Code,
+                contentDescription = "Snippets",
+                tint = Color(0xFFA6E3A1),
+                modifier = Modifier.size(18.dp),
+            )
         }
 
         IconButton(onClick = onPaste, modifier = Modifier.size(34.dp)) {

@@ -153,8 +153,9 @@
 - 저장소 암호화(`AndroidKeystoreCipher`):
   - **모든 개인키, 암호구문, 비밀번호는 Android Keystore에 보관한 AES-256-GCM 256비트 키로 암호화해 Room에 저장한다.**
   - 암호화할 때마다 고유한 IV를 생성해 함께 보관한다.
-- 생체 인증 잠금(Phase 2 예정):
-  - 앱 복귀 시 `BiometricPrompt` 잠금을 선택적으로 적용한다.
+- 생체 인증 잠금(`BiometricAuthHelper`, `AppLockPolicy`):
+  - 설정에서 `Biometric App Lock`을 켜면 활성화 직전에 `BiometricPrompt`로 본인 확인을 거치고, 이후 앱 시작 또는 백그라운드 `10초` 경과 후 복귀 시 지문·얼굴·기기 잠금(PIN/패턴)을 요구한다.
+  - 생체 인증 잠금이 켜져 있는 동안 `FLAG_SECURE`를 적용해 최근 앱 목록 미리보기에 터미널 화면이 노출되지 않도록 막는다.
 
 ### 4.3 SSH 세션 생명주기와 멀티 탭
 - 멀티 탭(`SessionTabStrip`, `SshSessionManager`):
@@ -168,20 +169,22 @@
   - SSH 연결 타임아웃은 `15초`, 셸 채널 타임아웃은 `10초`, 기본 keep-alive 간격은 `30초`(최대 3회 응답 없으면 연결 종료)다.
   - 연결이 끊기면 마지막 터미널 화면을 유지한 채 상단에 `Disconnected` 배너와 `Reconnect` 버튼을 띄운다.
   - `Reconnect`를 누르면 SSH를 다시 연결하고 호스트의 `tmux` 자동 연결 명령을 다시 실행한다.
-  - 네트워크 복구 감지 자동 재연결은 Phase 2에서 검토한다.
+  - `NetworkReconnectObserver`가 `ConnectivityManager`로 Wi-Fi ↔ 5G 전환 및 네트워크 복구를 감지하면 사용자가 직접 취소하지 않은 끊어진 세션을 자동으로 재연결한다(설정에서 켜고 끌 수 있음).
 
 ### 4.4 터미널 에뮬레이션과 모양
 - 에뮬레이션(`org.connectbot:termlib:0.0.9`):
   - `libvterm`을 통해 `xterm-256color`, 24비트 트루컬러, 대체 화면 버퍼, UTF-8 및 한글/CJK 전각 문자를 렌더링한다.
   - 로컬 스크롤백 버퍼는 최대 `1000줄`을 유지한다.
-- 복사·붙여넣기:
+- 복사·붙여넣기(`PasteEncoder`):
   - 터미널 화면을 길게 누르면 돋보기와 선택 핸들이 열려 텍스트를 선택하고 복사할 수 있다.
-  - 터미널 상단 탭 바의 붙여넣기 버튼은 클립보드 텍스트를 UTF-8 바이트로 현재 SSH 스트림에 전송한다.
-  - 브래킷 붙여넣기와 URL 탭 열기는 Phase 2에서 추가한다.
-- 테마와 글꼴(`TerminalThemes`):
+  - 터미널 상단 탭 바의 붙여넣기 버튼은 개행을 `\r`로 정규화해 전송하며, 원격 앱이 브래킷 붙여넣기(`?2004h`)를 켠 상태라면 클립보드 내부의 종료 시퀀스를 제거한 뒤 `\u001B[200~...\u001B[201~`로 감싸 전송한다.
+  - URL 탭 열기는 Phase 2에서 추가한다.
+- 테마와 글꼴(`TerminalThemes`, `TerminalFontLoader`):
   - `Catppuccin Mocha`(기본값), `Tokyo Night`, `Dracula`, `Gruvbox Dark`, `One Dark`, `OLED Black` 6종을 제공한다.
-  - 현재 글꼴은 Android 기본 `Typeface.MONOSPACE`를 사용하며, 설정(`9~24sp` 슬라이더, 기본 `13sp`) 또는 핀치 줌(`8~28sp`)으로 크기를 조절한다.
-  - 번들 Nerd Font 포함은 Phase 2에서 검토한다.
+  - 번들 Nerd Font(`JetBrainsMono Nerd Font Mono` 기본값, `MesloLGS Nerd Font Mono`)와 `System Mono` 중 선택할 수 있으며, 설정(`9~24sp` 슬라이더, 기본 `13sp`) 또는 핀치 줌(`8~28sp`)으로 크기를 조절한다.
+- 명령 스니펫(`CommandSnippet`, `SnippetsBottomSheet`):
+  - 자주 쓰는 셸 명령을 이름·태그·즉시 실행 여부와 함께 Room(`snippets` 테이블, v2→v3 무손실 마이그레이션)에 저장한다.
+  - 터미널 상단 탭 바의 `</>` 버튼으로 하단 시트를 열어 태그/검색으로 필터링한 뒤 1탭 실행 또는 엔터 없이 삽입할 수 있다.
 
 ### 4.5 `tmux` 친화 입력 UX
 
@@ -216,11 +219,6 @@
   4. `LiteralText(text)`: 일반 문자열 전송(`\n`은 캐리지 리턴 `\r`로 변환).
   5. `TmuxPrefix` / `WindowJumpPicker`: 활성 프리픽스 전송 또는 `0~9` 번호 이동 줄 열기.
 
-#### F. 소프트 키보드 IME 조합 처리(`TerminalImeInputView` + `ImeCompositionEngine`)
-- `termlib 0.0.9` 내장 `ImeInputView`는 `setComposingText`와 `finishComposingText`를 구현하지 않아 삼성 키보드 한글·예측 조합 중 스페이스 입력 시 마지막 조합 글자가 누락되는 문제가 있다.
-- 이를 해결하기 위해 `Terminal`에는 `showSoftKeyboard = false`를 넘기고 전용 `TerminalImeInputView`가 `ImeCompositionEngine`으로 조합 버퍼를 관리한다.
-- 조합 중인 글자는 단축키 바 바로 위 `IME` 미리보기에 실시간 표시되며, `finishComposingText`, `commitText`, `Space`/`Enter` 키 이벤트, 또는 단축키 바 버튼 탭 직전에 누락 없이 UTF-8 바이트로 전송된다.
-
 #### D. 터치 제스처
 1. 두 손가락 가로 스와이프(`TwoFingerSwipeClassifier`, 기본값: `tmux` 윈도우 전환)
    두 손가락이 같은 가로 방향으로 `72dp`를 초과해 이동하고 수평 이동 거리가 수직 이동 거리의 `1.8배`를 넘을 때만 발동해 핀치 줌과 구분한다.
@@ -231,7 +229,7 @@
    원격 앱(`tmux` `set -g mouse on`, `vim` `set mouse=a`, `htop` 등)이 DEC 마우스 모드(`?1000`/`?1002`/`?1003`/`?1006`)를 켜면 탭을 SGR(또는 X10) 마우스 클릭으로 전송하고, 대체 화면에서의 한 손가락 세로 드래그를 마우스 휠로 전송한다.
    마우스 모드가 꺼진 일반 셸에서는 현재 커서 줄을 탭했을 때 차이만큼 `←`/`→` 방향키를 보내 커서를 옮기며, 다른 줄을 탭할 때는 키보드 포커스만 유지한다.
 4. 세로 스크롤과 텍스트 선택
-   일반 셸 화면의 한 손가락 세로 드래그는 `termlib`의 로컬 스크롤백(최대 `1000줄`)을 이동하고, 길게 누르면 돋보기 선택 모드가 열린다.
+   일반 셸 화면의 한 손가락 세로 드래그는 `termlib`의 로컬 스크롤백(최대 `1000줄`)을 이동하고, `500ms` 이상 길게 누르면 돋보기 선택 모드가 열린다.
 
 #### E. Bluetooth/USB 외장 키보드 지원
 - 자동 감지: Android `Configuration.keyboard`와 `Configuration.hardKeyboardHidden`으로 물리 키보드 연결 여부를 판별한다.
@@ -242,8 +240,12 @@
   - 외장 키보드 연결 시 확장 키 바 동작은 설정에서 `Auto-Hide`(기본값) 또는 `Always Show` 중 선택한다.
 - 제약: `Alt+Tab`이나 `Meta` 같은 Android 시스템 단축키는 OS가 앱보다 먼저 가로채므로 앱에서 재정의할 수 없다.
 
+#### F. 소프트 키보드 IME 조합 처리(`TerminalImeInputView` + `ImeCompositionEngine`)
+- `termlib 0.0.9` 내장 `ImeInputView`는 `setComposingText`와 `finishComposingText`를 구현하지 않아 삼성 키보드 한글·예측 조합 중 스페이스 입력 시 마지막 조합 글자가 누락되는 문제가 있다.
+- 이를 해결하기 위해 `Terminal`에는 `showSoftKeyboard = false`를 넘기고 전용 `TerminalImeInputView`가 `ImeCompositionEngine`으로 조합 버퍼를 관리한다.
+- 조합 중인 글자는 단축키 바 바로 위 `IME` 미리보기에 실시간 표시되며, `finishComposingText`, `commitText`, `Space`/`Enter` 키 이벤트, 또는 단축키 바 버튼 탭 직전에 누락 없이 UTF-8 바이트로 전송된다.
+
 ### 4.6 Phase 2 예정 기능
-- 스니펫: 자주 쓰는 셸 명령을 태그별로 저장하고 터미널 하단 시트에서 삽입 또는 실행한다.
 - SFTP 파일 탐색기: 기존 호스트 SSH 설정을 재사용해 원격 디렉터리를 탐색하고 Android 파일 선택기로 업로드·다운로드한다.
 - Jump Host(`ProxyJump`)와 포트 포워딩: 별도 도메인 모델과 마이그레이션을 추가해 Phase 2에서 터널링을 연결한다.
 

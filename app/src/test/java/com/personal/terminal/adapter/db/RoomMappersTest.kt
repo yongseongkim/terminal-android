@@ -3,6 +3,7 @@ package com.personal.terminal.adapter.db
 import com.personal.terminal.adapter.db.RoomMappers.toDomain
 import com.personal.terminal.adapter.db.RoomMappers.toRow
 import com.personal.terminal.domain.input.TmuxInputEncoder
+import com.personal.terminal.domain.model.CommandSnippet
 import com.personal.terminal.domain.model.HostAddress
 import com.personal.terminal.domain.model.HostAuth
 import com.personal.terminal.domain.model.HostProfile
@@ -45,6 +46,13 @@ class RoomMappersTest {
             assertNotNull("Failed to round-trip button ${button.id}", mapped)
             mapped!!
         }
+        assertEquals(defaults, restored)
+    }
+
+    @Test
+    fun commandSnippetsRoundTripThroughRoomRows() {
+        val defaults = CommandSnippet.defaultSnippets()
+        val restored = defaults.map { it.toRow().toDomain() }
         assertEquals(defaults, restored)
     }
 }

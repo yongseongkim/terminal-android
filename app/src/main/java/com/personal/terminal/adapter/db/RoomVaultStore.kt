@@ -7,6 +7,7 @@ import com.personal.terminal.adapter.db.RoomMappers.toRow
 import com.personal.terminal.adapter.db.RoomMappers.toSummary
 import com.personal.terminal.domain.input.TmuxInputEncoder
 import com.personal.terminal.domain.model.AuthKind
+import com.personal.terminal.domain.model.CommandSnippet
 import com.personal.terminal.domain.model.DecryptedCredential
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
@@ -27,6 +28,7 @@ class RoomVaultStore(
     private val identityDao: IdentityDao,
     private val knownHostDao: KnownHostDao,
     private val extraKeyDao: ExtraKeyDao,
+    private val snippetDao: SnippetDao,
     private val cipher: SecretCipher,
 ) : KnownHostStore, CredentialProvider {
 
@@ -44,6 +46,10 @@ class RoomVaultStore(
 
     val extraKeys: Flow<List<ExtraKeyButton>> = extraKeyDao.observeAll().map { rows ->
         rows.mapNotNull { it.toDomain() }
+    }
+
+    val snippets: Flow<List<CommandSnippet>> = snippetDao.observeAll().map { rows ->
+        rows.map { it.toDomain() }
     }
 
     suspend fun ensureDefaultsSeeded() = withContext(Dispatchers.IO) {
@@ -76,6 +82,17 @@ class RoomVaultStore(
                 extraKeyDao.replaceAll(normalized.map { it.toRow() })
             }
         }
+        if (snippetDao.count() == 0) {
+            snippetDao.upsertAll(CommandSnippet.defaultSnippets().map { it.toRow() })
+        }
+    }
+
+    suspend fun upsertSnippet(snippet: CommandSnippet) = withContext(Dispatchers.IO) {
+        snippetDao.upsert(snippet.toRow())
+    }
+
+    suspend fun deleteSnippet(id: String) = withContext(Dispatchers.IO) {
+        snippetDao.deleteById(id)
     }
 
     suspend fun resetExtraKeysToDefaults() = withContext(Dispatchers.IO) {
