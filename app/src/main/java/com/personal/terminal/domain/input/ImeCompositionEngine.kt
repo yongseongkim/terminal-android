@@ -34,7 +34,7 @@ class ImeCompositionEngine {
     }
 
     /**
-     * IME가 finishComposingText()를 호출했을 때 조합 중이던 텍스트를 누락 없이 방출한다.
+     * IME가 finishComposingText()를 호출했을 때 조합 중이던 텍스트를 반환하고 버퍼를 비운다.
      */
     fun finishComposing(): String {
         if (composingText.isEmpty()) return ""
@@ -50,7 +50,7 @@ class ImeCompositionEngine {
 
     /**
      * deleteSurroundingText(before, after) 요청 시 조합 버퍼를 먼저 줄이고,
-     * 부족한 만큼만 원격 터미널 백스페이스(0x7F) 횟수로 반환한다.
+     * 버퍼 길이를 넘는 만큼만 원격 터미널 백스페이스(0x7F) 횟수로 반환한다.
      */
     fun deleteBefore(beforeLength: Int): Int {
         if (beforeLength <= 0) return 0
@@ -67,7 +67,8 @@ class ImeCompositionEngine {
     }
 
     /**
-     * KEYCODE_DEL 키 이벤트 시 조합 버퍼가 있으면 로컬에서 1글자만 지우고 false를 반환한다.
+     * KEYCODE_DEL 키 이벤트 시 조합 버퍼가 비어 있으면 원격 백스페이스를 보내도록 true를,
+     * 버퍼에 글자가 있으면 마지막 1글자만 지우고 false를 반환한다.
      */
     fun onBackspaceKeyShouldSendRemote(): Boolean {
         if (composingText.isEmpty()) return true

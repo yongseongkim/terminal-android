@@ -16,7 +16,7 @@ import com.personal.terminal.domain.model.TmuxStartup
 import com.personal.terminal.domain.model.Username
 
 /**
- * Room 저장 행과 도메인 모델 사이의 경계 변환을 단일 지점에서 처리한다.
+ * Room 엔티티 행과 도메인 모델 사이의 변환을 한곳에 모은다.
  */
 internal object RoomMappers {
 
@@ -125,7 +125,7 @@ internal object RoomMappers {
         }
         return ExtraKeyRow(
             id = id,
-            // 기존 Room v2 스키마 호환을 위해 컬럼을 유지하며 단축키 구성 버전을 표기한다.
+            // Room 스키마의 barMode 컬럼을 유지하면서 현재 단축키 구성 버전(UNIFIED_V2)을 기록한다.
             barMode = CURRENT_BAR_MODE_MARKER,
             label = label,
             actionType = typeName,

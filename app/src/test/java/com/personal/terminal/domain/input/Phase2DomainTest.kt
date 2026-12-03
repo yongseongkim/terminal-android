@@ -84,7 +84,7 @@ class Phase2DomainTest {
         assertFalse(AppLockPolicy.initialLocked(biometricEnabled = false))
         assertTrue(AppLockPolicy.initialLocked(biometricEnabled = true))
 
-        // 10초 유예 시간 이내 복귀는 잠금 해제 상태를 유지한다.
+        // 유예 시간(10초) 미만으로 복귀하면 잠금 해제 상태를 유지한다.
         assertFalse(
             AppLockPolicy.shouldLockOnResume(
                 biometricEnabled = true,

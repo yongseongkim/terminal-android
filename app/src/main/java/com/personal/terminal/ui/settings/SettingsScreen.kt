@@ -658,7 +658,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. 테마 및 글꼴
+            // 6. 테마 및 글꼴
             item {
                 SectionCard(title = "Appearance & Font") {
                     Column(
@@ -758,7 +758,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Known Hosts
+            // 7. Known Hosts
             item {
                 Text(
                     text = "KNOWN HOSTS (${knownHosts.size})",

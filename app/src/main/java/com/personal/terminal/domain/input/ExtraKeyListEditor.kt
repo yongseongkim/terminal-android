@@ -3,7 +3,7 @@ package com.personal.terminal.domain.input
 import com.personal.terminal.domain.model.ExtraKeyButton
 
 /**
- * 단일 단축키 목록의 순서 변경·편집·삭제를 순수 함수로 처리하고 orderIndex를 0부터 정규화한다.
+ * 단일 단축키 목록에서 순서를 바꾸거나 항목을 추가·수정·삭제한 뒤 orderIndex를 0부터 다시 매긴다.
  */
 object ExtraKeyListEditor {
 

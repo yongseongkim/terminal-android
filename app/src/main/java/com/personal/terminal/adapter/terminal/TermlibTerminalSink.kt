@@ -38,8 +38,8 @@ class TermlibTerminalSink(initialThemeId: String) : TerminalSink {
         )
     }
 
-    // termlib 0.0.9의 공개 TerminalEmulator 인터페이스에는 커서 getter가 없으므로
-    // 생성 시 한 번만 스냅샷 StateFlow와 커서 접근자를 캐싱해 일반 셸 탭 커서 이동에 사용한다.
+    // termlib 공개 TerminalEmulator 인터페이스에는 커서 위치 조회 API가 없으므로
+    // 생성 시 한 번만 스냅샷 StateFlow와 커서 getter를 캐싱해 일반 셸 탭 커서 이동에 사용한다.
     @Suppress("UNCHECKED_CAST")
     private val snapshotFlow: StateFlow<Any>? = runCatching {
         emulator.javaClass.methods

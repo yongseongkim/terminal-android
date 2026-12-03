@@ -61,7 +61,7 @@ class RoomVaultStore(
                 val existingRows = extraKeyDao.getAllOnce()
                 val allPrevUnified = existingRows.all { it.barMode == RoomMappers.PREV_UNIFIED_MARKER }
                 val merged = if (allPrevUnified) {
-                    // 이전 통합 목록을 사용 중이었다면 사용자 순서를 유지하고 Ctrl/Alt 항목만 앞에 추가한다.
+                    // 구버전 통합 목록(UNIFIED)이 남아 있으면 사용자 순서를 유지하고 없는 Ctrl·Alt 버튼만 목록 맨 앞에 붙인다.
                     val existing = existingRows.mapNotNull { it.toDomain() }
                     val prefixModifiers = buildList {
                         if (existing.none { it.action == ExtraKeyAction.ModifierCtrl }) {

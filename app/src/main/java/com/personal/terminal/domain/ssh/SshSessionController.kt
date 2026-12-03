@@ -147,7 +147,7 @@ class SshSessionController(
 
     private fun schedulePtyResize(size: TerminalSize) {
         if (size.columns <= 0 || size.rows <= 0) return
-        // 핀치 줌이나 화면 회전 중 PTY 크기 변경 패킷이 연속 전송되지 않도록 80ms 디바운스한다.
+        // 핀치 줌이나 화면 회전 중 PTY 크기 변경 패킷이 연속 전송되지 않도록 PTY_RESIZE_DEBOUNCE_MS만큼 디바운스한다.
         resizeJob?.cancel()
         resizeJob = scope.launch {
             delay(PTY_RESIZE_DEBOUNCE_MS)
@@ -209,7 +209,7 @@ class SshSessionController(
                 }
             }
 
-            // 원격 셸 프롬프트 초기화를 300ms 기다린 뒤 tmux 자동 연결 또는 시작 명령을 전송한다.
+            // 원격 셸 프롬프트 초기화를 STARTUP_COMMAND_DELAY_MS만큼 기다린 뒤 tmux 자동 연결 또는 시작 명령을 전송한다.
             val startupCmd = host.tmuxStartup.toShellCommand()
             if (startupCmd != null) {
                 launch {

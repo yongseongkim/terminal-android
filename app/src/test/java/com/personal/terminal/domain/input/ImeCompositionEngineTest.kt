@@ -17,7 +17,7 @@ class ImeCompositionEngineTest {
         assertEquals("", engine.setComposingText("안"))
         assertEquals("안", engine.composingText)
 
-        // 삼성 키보드가 스페이스 직전 finishComposingText() 후 commitText(" ")를 호출하는 패턴
+        // 삼성 키보드가 스페이스 직전에 finishComposingText() 다음 commitText(" ")를 호출하는 패턴을 검증한다.
         assertEquals("안", engine.finishComposing())
         assertEquals("", engine.composingText)
         assertEquals(" ", engine.commitText(" "))

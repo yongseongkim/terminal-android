@@ -9,7 +9,7 @@ data class TerminalMouseState(
 
 /**
  * SSH 출력 스트림의 DEC private mode(CSI ? ... h/l) 시퀀스를 파싱해
- * 원격 앱(tmux, vim 등)의 마우스 보고·대체 화면 활성 상태를 추적한다.
+ * 원격 앱(tmux, vim 등)의 마우스 보고, 대체 화면, 브래킷 붙여넣기(?2004) 활성 상태를 추적한다.
  */
 class TerminalMouseTracker {
 

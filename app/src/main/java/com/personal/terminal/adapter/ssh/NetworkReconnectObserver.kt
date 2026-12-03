@@ -59,11 +59,11 @@ class NetworkReconnectObserver(
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
             if (!isAutoReconnectEnabled()) return@launch
-            // 인터페이스 전환 직후 라우팅 테이블이 안정화되도록 잠시 대기한다.
+            // 인터페이스 전환 직후 라우팅 테이블이 안정되도록 INITIAL_SETTLE_DELAY_MS만큼 기다린다.
             delay(INITIAL_SETTLE_DELAY_MS)
             sessionManager.reconnectDisconnectedSessions()
 
-            // 기존 소켓이 ECONNRESET을 감지하기까지 1~2초 걸리는 경우를 대비해 한 번 더 확인한다.
+            // 기존 TCP 소켓이 ECONNRESET을 감지하기까지 지연될 수 있으므로 FOLLOW_UP_DELAY_MS 뒤에 한 번 더 확인한다.
             delay(FOLLOW_UP_DELAY_MS)
             if (isAutoReconnectEnabled()) {
                 sessionManager.reconnectDisconnectedSessions()

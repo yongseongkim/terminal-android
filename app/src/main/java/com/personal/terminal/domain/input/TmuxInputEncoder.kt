@@ -6,7 +6,7 @@ import com.personal.terminal.domain.model.KeyChord
 import com.personal.terminal.domain.model.SpecialKey
 
 /**
- * 검증된 도메인 단축키와 확장 키 동작을 SSH 스트림 전송 바이트 청크로 인코딩한다.
+ * 검증된 도메인 단축키와 단축키 동작을 SSH 스트림 전송 바이트 청크로 인코딩한다.
  */
 object TmuxInputEncoder {
 
@@ -23,8 +23,8 @@ object TmuxInputEncoder {
     }
 
     /**
-     * 확장 키 동작을 전송 바이트 청크로 변환한다.
-     * WindowJumpPicker는 UI 오버레이 전환 전용이므로 빈 목록을 반환한다.
+     * 단축키 동작을 SSH 전송 바이트 청크로 변환한다.
+     * ModifierCtrl, ModifierAlt, WindowJumpPicker는 UI 상태만 바꾸므로 빈 목록을 반환한다.
      */
     fun encodeButton(button: ExtraKeyButton, activePrefix: KeyChord): List<ByteArray> =
         when (val action = button.action) {

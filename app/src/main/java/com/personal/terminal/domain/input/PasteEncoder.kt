@@ -1,7 +1,8 @@
 package com.personal.terminal.domain.input
 
 /**
- * 클립보드 붙여넣기 텍스트를 개행 정규화하고 원격 앱이 ?2004 브래킷 붙여넣기를 켠 경우 안전하게 감싼다.
+ * 클립보드 텍스트의 개행(\r\n, \n)을 \r로 통일하고,
+ * 원격 앱이 ?2004 브래킷 붙여넣기를 켠 경우 ESC[200~...ESC[201~로 감싼다.
  */
 object PasteEncoder {
 
@@ -18,7 +19,7 @@ object PasteEncoder {
         if (!bracketedPasteSetting || !terminalBracketedMode) {
             return normalized.toByteArray(Charsets.UTF_8)
         }
-        // 클립보드 내부에 종료 시퀀스가 포함되어 브래킷 모드를 탈출하는 주입을 방지한다.
+        // 클립보드 본문에 브래킷 시작·종료 시퀀스가 섞여 있어 브래킷 모드를 탈출하지 못하도록 제거한다.
         val sanitized = normalized
             .replace(BRACKET_END, "")
             .replace(BRACKET_START, "")
