@@ -8,6 +8,7 @@ import com.personal.terminal.adapter.db.RoomMappers.toSummary
 import com.personal.terminal.domain.input.TmuxInputEncoder
 import com.personal.terminal.domain.model.AuthKind
 import com.personal.terminal.domain.model.DecryptedCredential
+import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.HostProfile
 import com.personal.terminal.domain.model.IdentitySummary
@@ -50,16 +51,29 @@ class RoomVaultStore(
             extraKeyDao.count() == 0 -> {
                 extraKeyDao.upsertAll(TmuxInputEncoder.defaultExtraKeys().map { it.toRow() })
             }
-            // 기존 TMUX/STANDARD 분할 스키마 행이 남아 있으면 사용자 추가 항목만 보존하고 통합 기본값으로 전환한다.
-            extraKeyDao.countLegacySplitRows() > 0 -> {
-                val customButtons = extraKeyDao.getAllOnce()
-                    .filter { it.id.startsWith("custom_") }
-                    .mapNotNull { it.toDomain() }
-                val defaults = TmuxInputEncoder.defaultExtraKeys()
-                val merged = (defaults + customButtons).mapIndexed { index, button ->
-                    button.copy(orderIndex = index)
+            extraKeyDao.countOutdatedRows(RoomMappers.CURRENT_BAR_MODE_MARKER) > 0 -> {
+                val existingRows = extraKeyDao.getAllOnce()
+                val allPrevUnified = existingRows.all { it.barMode == RoomMappers.PREV_UNIFIED_MARKER }
+                val merged = if (allPrevUnified) {
+                    // 이전 통합 목록을 사용 중이었다면 사용자 순서를 유지하고 Ctrl/Alt 항목만 앞에 추가한다.
+                    val existing = existingRows.mapNotNull { it.toDomain() }
+                    val prefixModifiers = buildList {
+                        if (existing.none { it.action == ExtraKeyAction.ModifierCtrl }) {
+                            add(ExtraKeyButton("key_ctrl", "Ctrl", ExtraKeyAction.ModifierCtrl, 0))
+                        }
+                        if (existing.none { it.action == ExtraKeyAction.ModifierAlt }) {
+                            add(ExtraKeyButton("key_alt", "Alt", ExtraKeyAction.ModifierAlt, 1))
+                        }
+                    }
+                    prefixModifiers + existing
+                } else {
+                    val customButtons = existingRows
+                        .filter { it.id.startsWith("custom_") }
+                        .mapNotNull { it.toDomain() }
+                    TmuxInputEncoder.defaultExtraKeys() + customButtons
                 }
-                extraKeyDao.replaceAll(merged.map { it.toRow() })
+                val normalized = merged.mapIndexed { index, button -> button.copy(orderIndex = index) }
+                extraKeyDao.replaceAll(normalized.map { it.toRow() })
             }
         }
     }

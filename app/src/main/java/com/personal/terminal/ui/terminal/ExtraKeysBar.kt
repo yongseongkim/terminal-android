@@ -48,7 +48,9 @@ fun ExtraKeysBar(
     uiState: TerminalUiState,
     activeTmuxPrefix: KeyChord,
     extraKeys: List<ExtraKeyButton>,
+    composingText: String,
     onEvent: (TerminalUiEvent) -> Unit,
+    onFlushComposing: () -> Unit,
     onSendChunks: (List<ByteArray>) -> Unit,
     onEditShortcuts: () -> Unit,
     hapticEnabled: Boolean,
@@ -68,6 +70,39 @@ fun ExtraKeysBar(
             .background(Color(0xFF181825)),
     ) {
         HorizontalDivider(color = Color(0xFF313244), thickness = 1.dp)
+
+        // 삼성 키보드 한글·예측 조합 중인 글자를 실시간으로 보여 주어 입력 누락 혼란을 방지한다.
+        AnimatedVisibility(visible = composingText.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1E1E2E))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "IME",
+                    color = Color(0xFF89B4FA),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                )
+                Surface(
+                    shape = RoundedCornerShape(5.dp),
+                    color = Color(0xFF2A3656),
+                    border = BorderStroke(1.dp, Color(0xFF4C649B)),
+                ) {
+                    Text(
+                        text = composingText,
+                        color = Color(0xFFCDD6F4),
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
 
         // '#' 버튼을 눌렀을 때 펼쳐지는 0~9 tmux 윈도우 직접 이동 줄
         AnimatedVisibility(visible = uiState.overlay == ExtraBarOverlay.WindowJumpStrip) {
@@ -95,6 +130,7 @@ fun ExtraKeysBar(
                         contentColor = Color(0xFFD6E4FF),
                         onClick = {
                             haptic()
+                            onFlushComposing()
                             onSendChunks(TmuxInputEncoder.encodeWindowJump(activeTmuxPrefix, idx))
                             onEvent(TerminalUiEvent.DismissOverlay)
                         },
@@ -133,6 +169,7 @@ fun ExtraKeysBar(
                         label = "PgUp",
                         onClick = {
                             haptic()
+                            onFlushComposing()
                             onSendChunks(listOf(KeyChord.Special(SpecialKey.PGUP).toBytes()))
                         },
                     )
@@ -140,6 +177,7 @@ fun ExtraKeysBar(
                         label = "PgDn",
                         onClick = {
                             haptic()
+                            onFlushComposing()
                             onSendChunks(listOf(KeyChord.Special(SpecialKey.PGDN).toBytes()))
                         },
                     )
@@ -149,6 +187,7 @@ fun ExtraKeysBar(
                         contentColor = Color(0xFFF38BA8),
                         onClick = {
                             haptic()
+                            onFlushComposing()
                             onSendChunks(listOf("q".toByteArray(Charsets.UTF_8)))
                             onEvent(TerminalUiEvent.DismissOverlay)
                         },
@@ -166,55 +205,72 @@ fun ExtraKeysBar(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ModifierChip(
-                label = if (uiState.ctrlState == ModifierState.LOCKED) "CTRL●" else "Ctrl",
-                state = uiState.ctrlState,
-                onTap = {
-                    haptic()
-                    onEvent(TerminalUiEvent.TapCtrl)
-                },
-                onDoubleTap = {
-                    haptic()
-                    onEvent(TerminalUiEvent.DoubleTapCtrl)
-                },
-            )
-            ModifierChip(
-                label = if (uiState.altState == ModifierState.LOCKED) "ALT●" else "Alt",
-                state = uiState.altState,
-                onTap = {
-                    haptic()
-                    onEvent(TerminalUiEvent.TapAlt)
-                },
-                onDoubleTap = {
-                    haptic()
-                    onEvent(TerminalUiEvent.DoubleTapAlt)
-                },
-            )
-
             extraKeys.filter { it.enabled }.forEach { button ->
-                val isAccent = button.action == ExtraKeyAction.TmuxPrefix ||
-                    (button.action == ExtraKeyAction.WindowJumpPicker &&
-                        uiState.overlay == ExtraBarOverlay.WindowJumpStrip)
+                when (val action = button.action) {
+                    ExtraKeyAction.ModifierCtrl -> ModifierChip(
+                        label = if (uiState.ctrlState == ModifierState.LOCKED) {
+                            "${button.label.uppercase()}●"
+                        } else {
+                            button.label
+                        },
+                        state = uiState.ctrlState,
+                        onTap = {
+                            haptic()
+                            onFlushComposing()
+                            onEvent(TerminalUiEvent.TapCtrl)
+                        },
+                        onDoubleTap = {
+                            haptic()
+                            onFlushComposing()
+                            onEvent(TerminalUiEvent.DoubleTapCtrl)
+                        },
+                    )
+                    ExtraKeyAction.ModifierAlt -> ModifierChip(
+                        label = if (uiState.altState == ModifierState.LOCKED) {
+                            "${button.label.uppercase()}●"
+                        } else {
+                            button.label
+                        },
+                        state = uiState.altState,
+                        onTap = {
+                            haptic()
+                            onFlushComposing()
+                            onEvent(TerminalUiEvent.TapAlt)
+                        },
+                        onDoubleTap = {
+                            haptic()
+                            onFlushComposing()
+                            onEvent(TerminalUiEvent.DoubleTapAlt)
+                        },
+                    )
+                    else -> {
+                        val isAccent = action == ExtraKeyAction.TmuxPrefix ||
+                            (action == ExtraKeyAction.WindowJumpPicker &&
+                                uiState.overlay == ExtraBarOverlay.WindowJumpStrip)
 
-                KeyChip(
-                    label = button.displayLabel(activeTmuxPrefix),
-                    containerColor = if (isAccent) Color(0xFF2A3656) else Color(0xFF24273A),
-                    contentColor = if (isAccent) Color(0xFF89B4FA) else Color(0xFFCDD6F4),
-                    borderColor = if (isAccent) Color(0xFF4C649B) else Color(0xFF313244),
-                    onClick = {
-                        haptic()
-                        when (val action = button.action) {
-                            ExtraKeyAction.WindowJumpPicker -> onEvent(TerminalUiEvent.ToggleWindowJumpStrip)
-                            else -> {
-                                if (action is ExtraKeyAction.TmuxMacro && action.key == KeyChord.Literal("[")) {
-                                    onEvent(TerminalUiEvent.EnterCopyMode)
+                        KeyChip(
+                            label = button.displayLabel(activeTmuxPrefix),
+                            containerColor = if (isAccent) Color(0xFF2A3656) else Color(0xFF24273A),
+                            contentColor = if (isAccent) Color(0xFF89B4FA) else Color(0xFFCDD6F4),
+                            borderColor = if (isAccent) Color(0xFF4C649B) else Color(0xFF313244),
+                            onClick = {
+                                haptic()
+                                onFlushComposing()
+                                when (action) {
+                                    ExtraKeyAction.WindowJumpPicker ->
+                                        onEvent(TerminalUiEvent.ToggleWindowJumpStrip)
+                                    else -> {
+                                        if (action is ExtraKeyAction.TmuxMacro && action.key == KeyChord.Literal("[")) {
+                                            onEvent(TerminalUiEvent.EnterCopyMode)
+                                        }
+                                        val chunks = TmuxInputEncoder.encodeButton(button, activeTmuxPrefix)
+                                        if (chunks.isNotEmpty()) onSendChunks(chunks)
+                                    }
                                 }
-                                val chunks = TmuxInputEncoder.encodeButton(button, activeTmuxPrefix)
-                                if (chunks.isNotEmpty()) onSendChunks(chunks)
-                            }
-                        }
-                    },
-                )
+                            },
+                        )
+                    }
+                }
             }
 
             KeyChip(
@@ -224,6 +280,7 @@ fun ExtraKeysBar(
                 borderColor = Color(0xFF313244),
                 onClick = {
                     haptic()
+                    onFlushComposing()
                     onEditShortcuts()
                 },
             )

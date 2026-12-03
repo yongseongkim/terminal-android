@@ -206,14 +206,20 @@
 | 빠른 편집 | 오른쪽 끝 `✎` 버튼(SSH 세션을 유지한 채 설정의 단축키 편집기로 이동) |
 
 #### C. 사용자 지정 단축키
-- 설정 화면의 `Keyboard Shortcuts`에서 키보드 위 바의 실시간 미리보기를 확인하며 단일 단축키 목록을 직접 관리한다.
-- 모든 버튼(기본 버튼 포함)을 `↑`/`↓`로 순서 변경(`ExtraKeyListEditor`), `✎` 버튼으로 라벨·동작 제자리 편집, 스위치로 표시 토글, 삭제 및 기본값 초기화할 수 있다.
-- 단축키 추가·편집 대화상자에는 `^B`, `^W`, `^C`, `^D`, `^L`, `^R`, `^Z`, `Esc`, `Tab`, `←`, `↓`, `↑`, `→`, `Home`, `End`, `PgUp`, `PgDn` 원탭 프리셋을 제공한다.
+- 설정 화면의 `Keyboard Shortcuts`에서 키보드 위 바의 실시간 미리보기를 확인하며 `Ctrl`/`Alt` 수정자까지 포함한 단일 단축키 목록을 직접 관리한다.
+- 모든 버튼(기본 버튼 포함)을 `≡` 핸들 드래그로 순서 변경(`ExtraKeyListEditor.move`), `✎` 버튼으로 라벨·동작 제자리 편집, 스위치로 표시 토글, 삭제 및 기본값 초기화할 수 있다.
+- 단축키 추가·편집 대화상자에는 `Ctrl`, `Alt`, `^B`, `^W`, `^C`, `^D`, `^L`, `^R`, `^Z`, `Esc`, `Tab`, `←`, `↓`, `↑`, `→`, `Home`, `End`, `PgUp`, `PgDn` 원탭 프리셋을 제공한다.
 - 추가·편집 버튼은 다음 `ExtraKeyAction` 유형을 지원한다.
-  1. `Chord(chord)`: `CTRL+W`, `ALT+N`, `LEFT`, `ESC` 같은 조합·특수 키 전송.
-  2. `TmuxMacro(key)`: 활성 `<Prefix>` 뒤에 지정한 키 전송(예: `r`, `|`, `-`).
-  3. `LiteralText(text)`: 일반 문자열 전송(`\n`은 캐리지 리턴 `\r`로 변환).
-  4. `TmuxPrefix` / `WindowJumpPicker`: 활성 프리픽스 전송 또는 `0~9` 번호 이동 줄 열기.
+  1. `ModifierCtrl` / `ModifierAlt`: 1회 적용(`ARMED`)·두 번 탭 잠금(`LOCKED`)을 지원하는 `Ctrl`/`Alt` 수정자 버튼.
+  2. `Chord(chord)`: `CTRL+W`, `ALT+N`, `LEFT`, `ESC` 같은 조합·특수 키 전송.
+  3. `TmuxMacro(key)`: 활성 `<Prefix>` 뒤에 지정한 키 전송(예: `r`, `|`, `-`).
+  4. `LiteralText(text)`: 일반 문자열 전송(`\n`은 캐리지 리턴 `\r`로 변환).
+  5. `TmuxPrefix` / `WindowJumpPicker`: 활성 프리픽스 전송 또는 `0~9` 번호 이동 줄 열기.
+
+#### F. 소프트 키보드 IME 조합 처리(`TerminalImeInputView` + `ImeCompositionEngine`)
+- `termlib 0.0.9` 내장 `ImeInputView`는 `setComposingText`와 `finishComposingText`를 구현하지 않아 삼성 키보드 한글·예측 조합 중 스페이스 입력 시 마지막 조합 글자가 누락되는 문제가 있다.
+- 이를 해결하기 위해 `Terminal`에는 `showSoftKeyboard = false`를 넘기고 전용 `TerminalImeInputView`가 `ImeCompositionEngine`으로 조합 버퍼를 관리한다.
+- 조합 중인 글자는 단축키 바 바로 위 `IME` 미리보기에 실시간 표시되며, `finishComposingText`, `commitText`, `Space`/`Enter` 키 이벤트, 또는 단축키 바 버튼 탭 직전에 누락 없이 UTF-8 바이트로 전송된다.
 
 #### D. 터치 제스처
 1. 두 손가락 가로 스와이프(`TwoFingerSwipeClassifier`, 기본값: `tmux` 윈도우 전환)

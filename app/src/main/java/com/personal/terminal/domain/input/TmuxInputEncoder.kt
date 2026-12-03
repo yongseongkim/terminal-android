@@ -28,9 +28,12 @@ object TmuxInputEncoder {
      */
     fun encodeButton(button: ExtraKeyButton, activePrefix: KeyChord): List<ByteArray> =
         when (val action = button.action) {
+            ExtraKeyAction.ModifierCtrl,
+            ExtraKeyAction.ModifierAlt,
+            ExtraKeyAction.WindowJumpPicker,
+            -> emptyList()
             ExtraKeyAction.TmuxPrefix -> listOf(activePrefix.toBytes())
             is ExtraKeyAction.TmuxMacro -> encodeTmuxMacro(activePrefix, action.key)
-            ExtraKeyAction.WindowJumpPicker -> emptyList()
             is ExtraKeyAction.Chord -> listOf(action.chord.toBytes())
             is ExtraKeyAction.LiteralText -> listOf(
                 action.text.replace("\\n", "\r").toByteArray(Charsets.UTF_8),
@@ -41,6 +44,8 @@ object TmuxInputEncoder {
      * 자주 쓰는 편집·방향키와 tmux 단축키를 하나의 통합 목록으로 생성한다.
      */
     fun defaultExtraKeys(): List<ExtraKeyButton> = listOf(
+        Triple("key_ctrl", "Ctrl", ExtraKeyAction.ModifierCtrl),
+        Triple("key_alt", "Alt", ExtraKeyAction.ModifierAlt),
         Triple("key_esc", "Esc", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.ESC))),
         Triple("key_tab", "Tab", ExtraKeyAction.Chord(KeyChord.Special(SpecialKey.TAB))),
         Triple("key_tmux_prefix", "^B", ExtraKeyAction.TmuxPrefix),
