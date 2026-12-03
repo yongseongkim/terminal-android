@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -24,8 +25,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +62,10 @@ fun HostEditorSheet(
     onDismiss: () -> Unit,
     onSave: (HostProfile) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
 
     var label by remember(initial) { mutableStateOf(initial?.label ?: "") }
     var hostname by remember(initial) { mutableStateOf(initial?.address?.value ?: "") }
@@ -185,9 +190,10 @@ fun HostEditorSheet(
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth(),
                 )
-                ExposedDropdownMenu(
+                DropdownMenu(
                     expanded = identityDropdownOpen,
                     onDismissRequest = { identityDropdownOpen = false },
+                    modifier = Modifier.exposedDropdownSize(),
                 ) {
                     DropdownMenuItem(
                         text = { Text("Ask Password on Connect") },
@@ -285,9 +291,10 @@ fun HostEditorSheet(
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                         .fillMaxWidth(),
                 )
-                ExposedDropdownMenu(
+                DropdownMenu(
                     expanded = themeDropdownOpen,
                     onDismissRequest = { themeDropdownOpen = false },
+                    modifier = Modifier.exposedDropdownSize(),
                 ) {
                     DropdownMenuItem(
                         text = { Text("Use Global Theme") },

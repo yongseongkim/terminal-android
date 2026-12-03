@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
@@ -41,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -62,7 +64,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -312,8 +313,8 @@ private fun AddIdentityDialog(
     var mode by remember { mutableStateOf(AddIdentityMode.GENERATE_KEY) }
     var label by remember { mutableStateOf("") }
     var algorithm by remember { mutableStateOf(KeyAlgorithm.ED25519) }
-    var passphrase by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val passphraseState = rememberTextFieldState()
+    val passwordState = rememberTextFieldState()
     var importedKeyText by remember { mutableStateOf("") }
     var importedKeyBytes by remember { mutableStateOf<ByteArray?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -384,12 +385,9 @@ private fun AddIdentityDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
-                            OutlinedTextField(
-                                value = passphrase,
-                                onValueChange = { passphrase = it },
+                            OutlinedSecureTextField(
+                                state = passphraseState,
                                 label = { Text("Passphrase (optional)") },
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -416,23 +414,17 @@ private fun AddIdentityDialog(
                             maxLines = 5,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedTextField(
-                            value = passphrase,
-                            onValueChange = { passphrase = it },
+                        OutlinedSecureTextField(
+                            state = passphraseState,
                             label = { Text("Key Passphrase (if encrypted)") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
                     AddIdentityMode.PASSWORD -> {
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it; error = null },
+                        OutlinedSecureTextField(
+                            state = passwordState,
                             label = { Text("Password") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -454,6 +446,7 @@ private fun AddIdentityDialog(
                     when (mode) {
                         AddIdentityMode.GENERATE_KEY -> {
                             busy = true
+                            val passphrase = passphraseState.text.toString()
                             onGenerate(label, algorithm, passphrase.takeIf { it.isNotEmpty() }) { msg ->
                                 busy = false
                                 error = msg
@@ -465,6 +458,7 @@ private fun AddIdentityDialog(
                                 error = "Select or paste a private key first."
                             } else {
                                 busy = true
+                                val passphrase = passphraseState.text.toString()
                                 onImport(label, bytes, passphrase.takeIf { it.isNotEmpty() }) { msg ->
                                     busy = false
                                     error = msg
@@ -472,6 +466,7 @@ private fun AddIdentityDialog(
                             }
                         }
                         AddIdentityMode.PASSWORD -> {
+                            val password = passwordState.text.toString()
                             if (password.isEmpty()) {
                                 error = "Enter a password."
                             } else {

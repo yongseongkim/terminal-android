@@ -29,6 +29,7 @@ class TermlibTerminalSink(initialThemeId: String) : TerminalSink {
         defaultBackground = initialTheme.background,
         onKeyboardInput = { bytes -> keyboardListener?.invoke(bytes) },
         onResize = { dims -> resizeListener?.invoke(TerminalSize(dims.columns, dims.rows)) },
+        autoDetectUrls = true,
     ).also { emu ->
         emu.applyColorScheme(
             ansiColors = initialTheme.ansi16,
@@ -83,5 +84,9 @@ class TermlibTerminalSink(initialThemeId: String) : TerminalSink {
             defaultForeground = theme.foreground.toArgb(),
             defaultBackground = theme.background.toArgb(),
         )
+    }
+
+    override fun close() {
+        runCatching { emulator.close() }
     }
 }

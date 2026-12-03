@@ -52,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -738,10 +739,21 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Slider(
+                    val fontSizeSliderState = rememberSliderState(
                         value = settings.fontSizeSp,
-                        onValueChange = onSetFontSize,
-                        valueRange = 9f..24f,
+                        trackRange = 9f..24f,
+                    )
+                    LaunchedEffect(settings.fontSizeSp) {
+                        if (fontSizeSliderState.value != settings.fontSizeSp) {
+                            fontSizeSliderState.value = settings.fontSizeSp
+                        }
+                    }
+                    Slider(
+                        state = fontSizeSliderState,
+                        onValueChange = { newSize ->
+                            fontSizeSliderState.value = newSize
+                            onSetFontSize(newSize)
+                        },
                     )
                 }
             }

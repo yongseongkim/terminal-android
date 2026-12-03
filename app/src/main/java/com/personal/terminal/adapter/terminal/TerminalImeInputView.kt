@@ -61,7 +61,7 @@ class TerminalImeInputView(context: Context) : View(context) {
         requestFocus()
         post {
             requestFocus()
-            imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+            imm.showSoftInput(this, 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 windowInsetsController?.show(WindowInsets.Type.ime())
             }

@@ -142,6 +142,7 @@ class SshSessionController(
         disconnectTransport()
         outboundChannel.close()
         scope.cancel()
+        sink.close()
     }
 
     private fun schedulePtyResize(size: TerminalSize) {
