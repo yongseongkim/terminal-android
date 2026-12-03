@@ -6,7 +6,7 @@
 1. domain/ 패키지는 Android·Compose·Room·JSch·termlib·BouncyCastle에 의존하지 않는다.
 2. ui/ 패키지는 Room·JSch·BouncyCastle·adapter.db 내부 타입을 직접 import하지 않는다.
 3. app/src/main/java 아래에 구버전 결합 패키지(data/db, input/TmuxInputMapper)가 남아 있지 않다.
-4. SPEC.md 본문은 한 줄에 한 문장 규칙을 지킨다.
+4. README.md와 AGENTS.md 본문은 한 줄에 한 문장 규칙을 지킨다.
 """
 
 from __future__ import annotations
@@ -17,7 +17,10 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC_ROOT = ROOT / "app/src/main/java/com/personal/terminal"
-SPEC_PATH = ROOT / "SPEC.md"
+DOC_PATHS = (
+    ROOT / "README.md",
+    ROOT / "AGENTS.md",
+)
 
 IMPORT_RE = re.compile(r"^\s*import\s+([A-Za-z0-9_.*]+)")
 
@@ -75,19 +78,23 @@ def check_legacy_removed() -> list[str]:
     return violations
 
 
-def check_spec_prose() -> list[str]:
+def check_doc_prose() -> list[str]:
     violations: list[str] = []
-    if not SPEC_PATH.exists():
-        return ["[spec] SPEC.md 파일이 없다."]
-    in_code = False
-    for line_no, line in enumerate(SPEC_PATH.read_text(encoding="utf-8").splitlines(), 1):
-        if line.strip().startswith("```"):
-            in_code = not in_code
+    for path in DOC_PATHS:
+        if not path.exists():
+            violations.append(f"[docs] 필수 문서가 없다: {path.relative_to(ROOT)}")
             continue
-        if in_code or line.startswith("|") or line.startswith("#"):
-            continue
-        if "다. " in line or "요. " in line:
-            violations.append(f"[spec] 한 줄에 두 문장 이상이 있다 (SPEC.md:{line_no})")
+        in_code = False
+        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if line.strip().startswith("```"):
+                in_code = not in_code
+                continue
+            if in_code or line.startswith("|") or line.startswith("#"):
+                continue
+            if "다. " in line or "요. " in line:
+                violations.append(
+                    f"[docs] 한 줄에 두 문장 이상이 있다 ({path.relative_to(ROOT)}:{line_no})"
+                )
     return violations
 
 
@@ -96,7 +103,7 @@ def main() -> int:
     violations.extend(check_imports(SRC_ROOT / "domain", DOMAIN_FORBIDDEN_PREFIXES, "domain"))
     violations.extend(check_imports(SRC_ROOT / "ui", UI_FORBIDDEN_PREFIXES, "ui"))
     violations.extend(check_legacy_removed())
-    violations.extend(check_spec_prose())
+    violations.extend(check_doc_prose())
 
     if violations:
         print(f"아키텍처 검증 실패 ({len(violations)}건):")
