@@ -6,13 +6,16 @@ import com.personal.terminal.adapter.db.RoomVaultStore
 import com.personal.terminal.adapter.db.TerminalDatabase
 import com.personal.terminal.adapter.prefs.DataStorePreferences
 import com.personal.terminal.adapter.ssh.JschSshTransport
+import com.personal.terminal.adapter.ssh.NetworkReconnectObserver
 import com.personal.terminal.adapter.ssh.SshSessionService
 import com.personal.terminal.adapter.terminal.TermlibTerminalSink
 import com.personal.terminal.domain.port.TerminalSinkFactory
 import com.personal.terminal.domain.ssh.KnownHostVerifier
 import com.personal.terminal.domain.ssh.SshSessionManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 
-class AppContainer(context: Context) {
+class AppContainer(context: Context, appScope: CoroutineScope) {
     private val appContext = context.applicationContext
 
     private val database: TerminalDatabase = TerminalDatabase.create(appContext)
@@ -26,6 +29,7 @@ class AppContainer(context: Context) {
         identityDao = database.identityDao(),
         knownHostDao = database.knownHostDao(),
         extraKeyDao = database.extraKeyDao(),
+        snippetDao = database.snippetDao(),
         cipher = cipher,
     )
 
@@ -41,4 +45,11 @@ class AppContainer(context: Context) {
             SshSessionService.syncServiceState(appContext, count)
         }
     }
+
+    val networkReconnectObserver = NetworkReconnectObserver(
+        context = appContext,
+        sessionManager = sessionManager,
+        isAutoReconnectEnabled = { preferences.settingsFlow.first().autoReconnectOnNetworkChange },
+        scope = appScope,
+    )
 }

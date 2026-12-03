@@ -108,4 +108,19 @@ class SshSessionManager(
             session.applyTheme(effective)
         }
     }
+
+    /**
+     * 네트워크 복구·전환 시 사용자가 명시적으로 취소한 세션을 제외한 끊어진 세션을 자동 재연결한다.
+     */
+    fun reconnectDisconnectedSessions(): Int {
+        var reconnected = 0
+        _sessions.value.forEach { session ->
+            val st = session.status.value
+            if (st is SessionStatus.Disconnected && !st.isUserCancelled) {
+                session.reconnect()
+                reconnected++
+            }
+        }
+        return reconnected
+    }
 }

@@ -153,7 +153,63 @@ class SshDomainTest {
         runCurrent()
         assertTrue(fakeConn.writtenText().contains("\u001B[<0;6;3M\u001B[<0;6;3m"))
 
+        // 원격 앱이 브래킷 붙여넣기(?2004h)를 켜면 붙여넣기가 \u001B[200~...\u001B[201~로 감싸져 전송된다.
+        fakeConn.emitServerOutput("\u001B[?2004h")
+        advanceTimeBy(20L)
+        runCurrent()
+        assertTrue(controller.mouseState.value.bracketedPasteEnabled)
+        controller.pasteText("line1\nline2", bracketedPasteSetting = true)
+        advanceTimeBy(20L)
+        runCurrent()
+        assertTrue(fakeConn.writtenText().contains("\u001B[200~line1\rline2\u001B[201~"))
+
         controller.close()
+    }
+
+    @Test
+    fun sessionManagerReconnectsDroppedSessionsOnNetworkRecoveryButSkipsUserCancelled() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val firstConn = FakeSshShellConnection()
+        val secondConn = FakeSshShellConnection()
+        val transport = SequentialFakeSshTransport(listOf(firstConn, secondConn))
+        val manager = SshSessionManager(
+            transport = transport,
+            sinkFactory = TerminalSinkFactory { FakeTerminalSink() },
+            credentialProvider = FakeCredentialProvider(
+                mapOf("id1" to DecryptedCredential.Password("dev", "pw")),
+            ),
+            knownHostVerifier = KnownHostVerifier(InMemoryKnownHostStore()),
+            ioDispatcher = dispatcher,
+        )
+
+        val droppedHost = sampleHost("h1", HostAuth.SavedIdentity("id1"), TmuxStartup.None)
+        val cancelledHost = sampleHost("h2", HostAuth.AskOnConnect, TmuxStartup.None)
+        val settings = TerminalSettings()
+
+        val s1 = manager.openOrFocusHost(droppedHost, isSavedHost = true, settings = settings)
+        val s2 = manager.openOrFocusHost(cancelledHost, isSavedHost = false, settings = settings)
+        runCurrent()
+
+        // s2는 사용자가 비밀번호 프롬프트를 취소해 종료된 상태다.
+        s2.passwordPrompt.value!!.response.complete(null)
+        runCurrent()
+        assertTrue((s2.status.value as SessionStatus.Disconnected).isUserCancelled)
+
+        // s1의 소켓이 네트워크 전환으로 끊어진 상황을 시뮬레이션한다.
+        firstConn.disconnect()
+        runCurrent()
+        assertTrue(s1.status.value is SessionStatus.Disconnected)
+        assertFalse((s1.status.value as SessionStatus.Disconnected).isUserCancelled)
+
+        // 네트워크 복구 시 끊어진 s1만 재연결하고 사용자가 취소한 s2는 건드리지 않는다.
+        val count = manager.reconnectDisconnectedSessions()
+        runCurrent()
+        assertEquals(1, count)
+        assertEquals(SessionStatus.Connected, s1.status.value)
+        assertEquals(2, transport.openCount)
+        assertTrue((s2.status.value as SessionStatus.Disconnected).isUserCancelled)
+
+        manager.closeAllSessions()
     }
 
     @Test
@@ -340,5 +396,23 @@ private class FakeSshTransport(
     ): SshShellConnection {
         openCount++
         return connection
+    }
+}
+
+private class SequentialFakeSshTransport(
+    private val connections: List<SshShellConnection>,
+) : SshTransport {
+    var openCount = 0
+    override suspend fun openShell(
+        host: HostProfile,
+        credential: DecryptedCredential?,
+        initialSize: TerminalSize,
+        keepAliveIntervalSec: Int,
+        verifyHostKey: suspend (PresentedHostKey) -> Boolean,
+        requestInteractivePassword: suspend (String) -> String?,
+    ): SshShellConnection {
+        val conn = connections[openCount.coerceAtMost(connections.lastIndex)]
+        openCount++
+        return conn
     }
 }

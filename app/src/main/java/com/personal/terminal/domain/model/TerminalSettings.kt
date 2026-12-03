@@ -11,14 +11,34 @@ enum class TwoFingerSwipeAction(val label: String) {
     DISABLED("Disabled"),
 }
 
+enum class TerminalFont(
+    val id: String,
+    val displayName: String,
+    val assetPath: String?,
+) {
+    JETBRAINS_MONO_NF("jetbrains_mono_nf", "JetBrainsMono NF", "fonts/JetBrainsMonoNerdFontMono-Regular.ttf"),
+    MESLO_LGS_NF("meslo_lgs_nf", "MesloLGS NF", "fonts/MesloLGSNerdFontMono-Regular.ttf"),
+    SYSTEM_MONO("system_mono", "System Mono", null);
+
+    companion object {
+        val DEFAULT: TerminalFont = JETBRAINS_MONO_NF
+
+        fun byId(id: String?): TerminalFont = entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
 data class TerminalSettings(
     val globalTmuxPrefix: KeyChord = KeyChord.DEFAULT_TMUX_PREFIX,
     val themeId: String = DEFAULT_THEME_ID,
+    val fontId: String = TerminalFont.DEFAULT.id,
     val fontSizeSp: Float = DEFAULT_FONT_SIZE_SP,
     val keepAliveIntervalSec: Int = DEFAULT_KEEP_ALIVE_SEC,
     val twoFingerSwipeAction: TwoFingerSwipeAction = TwoFingerSwipeAction.TMUX_WINDOWS,
     val hardwareKeyboardBarMode: HardwareKeyboardBarMode = HardwareKeyboardBarMode.AUTO_HIDE,
     val touchCursorEnabled: Boolean = true,
+    val bracketedPasteEnabled: Boolean = true,
+    val autoReconnectOnNetworkChange: Boolean = true,
+    val biometricLockEnabled: Boolean = false,
     val hapticFeedback: Boolean = true,
     val tmuxMacroDelayMs: Int = DEFAULT_TMUX_MACRO_DELAY_MS,
 ) {

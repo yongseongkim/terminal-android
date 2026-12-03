@@ -1,6 +1,7 @@
 package com.personal.terminal.adapter.db
 
 import com.personal.terminal.domain.model.AuthKind
+import com.personal.terminal.domain.model.CommandSnippet
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.HostAddress
@@ -133,6 +134,24 @@ internal object RoomMappers {
             enabled = enabled,
         )
     }
+
+    fun SnippetRow.toDomain(): CommandSnippet = CommandSnippet(
+        id = id,
+        label = label,
+        command = command,
+        tag = tag,
+        appendNewline = appendNewline,
+        updatedAt = updatedAt,
+    )
+
+    fun CommandSnippet.toRow(): SnippetRow = SnippetRow(
+        id = id,
+        label = label,
+        command = command,
+        tag = tag,
+        appendNewline = appendNewline,
+        updatedAt = updatedAt,
+    )
 
     internal const val CURRENT_BAR_MODE_MARKER = "UNIFIED_V2"
     internal const val PREV_UNIFIED_MARKER = "UNIFIED"

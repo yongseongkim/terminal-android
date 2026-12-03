@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
@@ -76,14 +77,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.fragment.app.FragmentActivity
+import com.personal.terminal.adapter.crypto.BiometricAuthHelper
 import com.personal.terminal.domain.input.ExtraKeyListEditor
+import com.personal.terminal.domain.model.CommandSnippet
 import com.personal.terminal.domain.model.ExtraKeyAction
 import com.personal.terminal.domain.model.ExtraKeyButton
 import com.personal.terminal.domain.model.HardwareKeyboardBarMode
 import com.personal.terminal.domain.model.KeyChord
 import com.personal.terminal.domain.model.KnownHostRecord
+import com.personal.terminal.domain.model.TerminalFont
 import com.personal.terminal.domain.model.TerminalSettings
 import com.personal.terminal.domain.model.TwoFingerSwipeAction
+import com.personal.terminal.ui.terminal.SnippetEditorDialog
+import com.personal.terminal.ui.theme.TerminalFontLoader
 import com.personal.terminal.ui.theme.TerminalThemes
 import kotlin.math.roundToInt
 
@@ -130,16 +137,23 @@ private val QUICK_SHORTCUT_PRESETS = listOf(
 fun SettingsScreen(
     settings: TerminalSettings,
     extraKeys: List<ExtraKeyButton>,
+    snippets: List<CommandSnippet>,
     knownHosts: List<KnownHostRecord>,
     onSetTmuxPrefix: (KeyChord) -> Unit,
     onSetTheme: (String) -> Unit,
+    onSetFontId: (String) -> Unit,
     onSetFontSize: (Float) -> Unit,
     onSetSwipeAction: (TwoFingerSwipeAction) -> Unit,
     onSetHardwareBarMode: (HardwareKeyboardBarMode) -> Unit,
     onSetTouchCursorEnabled: (Boolean) -> Unit,
+    onSetBracketedPaste: (Boolean) -> Unit,
+    onSetAutoReconnect: (Boolean) -> Unit,
+    onSetBiometricLock: (Boolean) -> Unit,
     onSetHapticFeedback: (Boolean) -> Unit,
     onReplaceExtraKeys: (List<ExtraKeyButton>) -> Unit,
     onResetExtraKeys: () -> Unit,
+    onSaveSnippet: (CommandSnippet) -> Unit,
+    onDeleteSnippet: (CommandSnippet) -> Unit,
     onDeleteKnownHost: (String) -> Unit,
 ) {
     var customPrefixText by remember(settings.globalTmuxPrefix) {
@@ -149,8 +163,16 @@ fun SettingsScreen(
     var showShortcutDialog by remember { mutableStateOf(false) }
     var editingShortcut by remember { mutableStateOf<ExtraKeyButton?>(null) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showSnippetDialog by remember { mutableStateOf(false) }
+    var editingSnippet by remember { mutableStateOf<CommandSnippet?>(null) }
+    var biometricStatusMessage by remember { mutableStateOf<String?>(null) }
 
+    val context = LocalContext.current
     val activeTheme = remember(settings.themeId) { TerminalThemes.byId(settings.themeId) }
+    val previewFontFamily = remember(settings.fontId) {
+        TerminalFontLoader.fontFamily(context, settings.fontId)
+    }
+    val canUseBiometrics = remember(context) { BiometricAuthHelper.canAuthenticate(context) }
     val view = LocalView.current
     val density = LocalDensity.current
     val rowSpacingPx = with(density) { 10.dp.toPx() }
@@ -443,7 +465,155 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. 제스처 및 외장 키보드
+            // 3. 연결·보안 및 입력
+            item {
+                SectionCard(title = "Connection, Paste & Security") {
+                    SettingToggleRow(
+                        title = "Auto-Reconnect on Network Switch",
+                        subtitle = "Automatically recover dropped SSH sessions across Wi-Fi ↔ 5G changes",
+                        checked = settings.autoReconnectOnNetworkChange,
+                        onCheckedChange = onSetAutoReconnect,
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    SettingToggleRow(
+                        title = "Bracketed Paste (?2004)",
+                        subtitle = "Wrap multi-line paste in vim/zsh to keep indentation safe and prevent auto-run",
+                        checked = settings.bracketedPasteEnabled,
+                        onCheckedChange = onSetBracketedPaste,
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    SettingToggleRow(
+                        title = "Biometric App Lock",
+                        subtitle = if (canUseBiometrics) {
+                            "Lock app with fingerprint, face, or device PIN after leaving for 10s"
+                        } else {
+                            "Enroll fingerprint or screen lock in Android Settings to enable"
+                        },
+                        checked = settings.biometricLockEnabled,
+                        onCheckedChange = { enable ->
+                            biometricStatusMessage = null
+                            if (!enable) {
+                                onSetBiometricLock(false)
+                            } else if (!canUseBiometrics) {
+                                biometricStatusMessage = "No biometric or device screen lock enrolled on this device."
+                            } else {
+                                val activity = context as? FragmentActivity
+                                if (activity == null) {
+                                    biometricStatusMessage = "Biometric prompt unavailable in this context."
+                                } else {
+                                    BiometricAuthHelper.authenticate(
+                                        activity = activity,
+                                        title = "Enable Biometric Lock",
+                                        subtitle = "Verify your identity to protect keys and SSH sessions",
+                                        onSuccess = { onSetBiometricLock(true) },
+                                        onFailure = { msg -> biometricStatusMessage = msg },
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    biometricStatusMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+
+            // 4. 명령 스니펫
+            item {
+                SectionCard(
+                    title = "Command Snippets (${snippets.size})",
+                    headerAction = {
+                        IconButton(
+                            onClick = {
+                                editingSnippet = null
+                                showSnippetDialog = true
+                            },
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Add Snippet")
+                        }
+                    },
+                ) {
+                    Text(
+                        text = "Save frequent commands and run or insert them in 1 tap from the terminal toolbar (</>).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (snippets.isEmpty()) {
+                        Text(
+                            text = "No snippets saved yet. Tap + to create one.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        snippets.forEach { snippet ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1E1E2E))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = buildString {
+                                            append(snippet.label)
+                                            snippet.tag?.let { append("  [$it]") }
+                                        },
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = snippet.command,
+                                        fontFamily = previewFontFamily,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        editingSnippet = snippet
+                                        showSnippetDialog = true
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Edit Snippet",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteSnippet(snippet) },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete Snippet",
+                                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. 제스처 및 외장 키보드
             item {
                 SectionCard(title = "Gestures & Bluetooth/USB Keyboard") {
                     SettingToggleRow(
@@ -499,18 +669,34 @@ fun SettingsScreen(
                             .padding(12.dp),
                     ) {
                         Text(
-                            text = "user@dev:~$ tmux ls",
+                            text = "\uF120  user@dev:~$ tmux ls",
                             color = activeTheme.foreground,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = previewFontFamily,
                             fontSize = settings.fontSizeSp.sp,
                         )
                         Text(
-                            text = "[0] 0:build* 1:api 2:logs",
+                            text = "\uE725 main  [0] 0:build* 1:api 2:logs",
                             color = Color(activeTheme.ansi16[2]),
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = previewFontFamily,
                             fontSize = settings.fontSizeSp.sp,
                         )
                     }
+
+                    Text(
+                        text = "Terminal Font (Nerd Font Icons)",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TerminalFont.entries.forEach { font ->
+                            FilterChip(
+                                selected = settings.fontId == font.id,
+                                onClick = { onSetFontId(font.id) },
+                                label = { Text(font.displayName) },
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TerminalThemes.all.forEach { theme ->
@@ -644,6 +830,17 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showSnippetDialog) {
+        SnippetEditorDialog(
+            initial = editingSnippet,
+            onDismiss = { showSnippetDialog = false },
+            onSave = { snippet ->
+                onSaveSnippet(snippet)
+                showSnippetDialog = false
             },
         )
     }

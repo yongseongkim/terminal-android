@@ -1,5 +1,6 @@
 package com.personal.terminal.domain.ssh
 
+import com.personal.terminal.domain.input.PasteEncoder
 import com.personal.terminal.domain.input.TerminalMouseState
 import com.personal.terminal.domain.input.TerminalMouseTracker
 import com.personal.terminal.domain.input.TerminalTouchRouter
@@ -112,6 +113,17 @@ class SshSessionController(
         sendBytes(bytes)
     }
 
+    fun pasteText(rawText: String, bracketedPasteSetting: Boolean) {
+        val bytes = PasteEncoder.encode(
+            rawText = rawText,
+            bracketedPasteSetting = bracketedPasteSetting,
+            terminalBracketedMode = _mouseState.value.bracketedPasteEnabled,
+        )
+        if (bytes.isNotEmpty()) {
+            sendBytes(bytes)
+        }
+    }
+
     fun connect() {
         connectionJob?.cancel()
         connectionJob = scope.launch {
@@ -153,7 +165,10 @@ class SshSessionController(
 
         try {
             val credential = resolveInitialCredential() ?: run {
-                _status.value = SessionStatus.Disconnected("Cancelled by user")
+                _status.value = SessionStatus.Disconnected(
+                    reason = "Cancelled by user",
+                    isUserCancelled = true,
+                )
                 writeLocalNotice("\u001B[33m[Connection cancelled]\u001B[0m\r\n")
                 return
             }
