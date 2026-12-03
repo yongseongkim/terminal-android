@@ -27,7 +27,7 @@ ui/ (Compose 화면·상태 없는 확장 키 바)
 
 ## 빌드·검증·설치
 
-JDK 21과 Android SDK(`compileSdk = 36`, `targetSdk = 35`, `minSdk = 26`) 환경에서 실행합니다.
+JDK 21과 Android SDK(`compileSdk = 37.1`, `targetSdk = 36`, `minSdk = 26`, AGP `9.5.3`, Kotlin `2.4.21`) 환경에서 실행합니다.
 
 ```bash
 # 1. 아키텍처 경계 및 SPEC 문서 규약 검사

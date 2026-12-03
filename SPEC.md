@@ -172,13 +172,13 @@
   - `NetworkReconnectObserver`가 `ConnectivityManager`로 Wi-Fi ↔ 5G 전환 및 네트워크 복구를 감지하면 사용자가 직접 취소하지 않은 끊어진 세션을 자동으로 재연결한다(설정에서 켜고 끌 수 있음).
 
 ### 4.4 터미널 에뮬레이션과 모양
-- 에뮬레이션(`org.connectbot:termlib:0.0.9`):
-  - `libvterm`을 통해 `xterm-256color`, 24비트 트루컬러, 대체 화면 버퍼, UTF-8 및 한글/CJK 전각 문자를 렌더링한다.
+- 에뮬레이션(`org.connectbot:termlib:0.3.15`):
+  - `libvterm`을 통해 `xterm-256color`, 24비트 트루컬러, 커스텀 박스 드로잉, 대체 화면 버퍼, UTF-8 및 한글/CJK 전각 문자를 렌더링한다.
+  - `autoDetectUrls = true`와 `onHyperlinkClick`으로 터미널 출력의 `http://`/`https://` 링크를 탭해 브라우저로 바로 열 수 있다.
   - 로컬 스크롤백 버퍼는 최대 `1000줄`을 유지한다.
 - 복사·붙여넣기(`PasteEncoder`):
   - 터미널 화면을 길게 누르면 돋보기와 선택 핸들이 열려 텍스트를 선택하고 복사할 수 있다.
   - 터미널 상단 탭 바의 붙여넣기 버튼은 개행을 `\r`로 정규화해 전송하며, 원격 앱이 브래킷 붙여넣기(`?2004h`)를 켠 상태라면 클립보드 내부의 종료 시퀀스를 제거한 뒤 `\u001B[200~...\u001B[201~`로 감싸 전송한다.
-  - URL 탭 열기는 Phase 2에서 추가한다.
 - 테마와 글꼴(`TerminalThemes`, `TerminalFontLoader`):
   - `Catppuccin Mocha`(기본값), `Tokyo Night`, `Dracula`, `Gruvbox Dark`, `One Dark`, `OLED Black` 6종을 제공한다.
   - 번들 Nerd Font(`JetBrainsMono Nerd Font Mono` 기본값, `MesloLGS Nerd Font Mono`)와 `System Mono` 중 선택할 수 있으며, 설정(`9~24sp` 슬라이더, 기본 `13sp`) 또는 핀치 줌(`8~28sp`)으로 크기를 조절한다.
@@ -341,16 +341,16 @@ ExtraKeyButton(
 
 | 계층 | 선택 기술 | 선택 이유 |
 | :--- | :--- | :--- |
-| 언어 | Kotlin 2.1.20 + Coroutines & StateFlow | SSH 비동기 스트림 I/O와 순수 도메인 상태 관리를 일관되게 처리한다. |
-| UI | Jetpack Compose + Material 3 | 다크 테마 UI, `imePadding()` 연동, 상태 없는 확장 키 바 구현이 간결하다. |
-| 터미널 에뮬레이션 | `org.connectbot:termlib:0.0.9` | 네이티브 `libvterm` 기반 Compose `Terminal` 컴포저블, 핀치 줌, 선택 돋보기, 물리 키보드 `KeyEvent`, `ModifierManager`를 제공한다. |
-| SSH 엔진 | `com.github.mwiede:jsch:2.28.8` + `org.bouncycastle:bcprov-jdk18on:1.79` | API 26~35 전 구간에서 Ed25519와 최신 암호화 스위트, PTY 리사이즈, 향후 SFTP·포트 포워딩을 지원한다. |
-| 로컬 저장소 | Room 2.7.0(SQLite) + DataStore 1.1.3 | 구조화된 호스트·키 저장소와 타입 안전한 환경 설정을 어댑터 경계 뒤에 격리한다. |
-| 보안 | Android Keystore(`AES/GCM/NoPadding`) | 개인키·암호구문·비밀번호를 하드웨어 기반 키로 암호화한다. |
-| 백그라운드 유지 | Foreground Service(`FOREGROUND_SERVICE_SPECIAL_USE`) | Android 15 `dataSync`의 6시간 누적 제한을 피하면서 대화형 SSH 세션을 유지한다. |
+| 언어 | Kotlin 2.4.21 + Coroutines & StateFlow | SSH 비동기 스트림 I/O와 순수 도메인 상태 관리를 일관되게 처리한다. |
+| UI | Jetpack Compose (`2026.11.01`) + Material 3 | 다크 테마 UI, `imePadding()` 연동, 상태 없는 확장 키 바 구현이 간결하다. |
+| 터미널 에뮬레이션 | `org.connectbot:termlib:0.3.15` | 네이티브 `libvterm` 기반 Compose `Terminal` 컴포저블, 핀치 줌, URL 탭 열기, 선택 돋보기, 물리 키보드 `KeyEvent`, `ModifierManager`를 제공한다. |
+| SSH 엔진 | `com.github.mwiede:jsch:2.28.8` + `org.bouncycastle:bcprov-jdk18on:1.79` | API 26~37 전 구간에서 Ed25519와 최신 암호화 스위트, PTY 리사이즈, 향후 SFTP·포트 포워딩을 지원한다. |
+| 로컬 저장소 | Room 2.7.0(SQLite, KSP 2.3.15) + DataStore 1.1.3 | 구조화된 호스트·키·스니펫 저장소와 타입 안전한 환경 설정을 어댑터 경계 뒤에 격리한다. |
+| 보안 | Android Keystore(`AES/GCM/NoPadding`) + BiometricPrompt | 개인키·암호구문·비밀번호를 하드웨어 기반 키로 암호화하고 선택적 생체 잠금을 제공한다. |
+| 백그라운드 유지 | Foreground Service(`FOREGROUND_SERVICE_SPECIAL_USE`) | Android 15+ `dataSync` 누적 제한을 피하면서 대화형 SSH 세션을 유지한다. |
 | 의존성 주입 | 수동 `AppContainer` | 별도 DI 코드 생성 부담 없이 도메인 포트와 어댑터를 한 곳에서 조립한다. |
 | 경계 검사 | `scripts/verify_architecture.py` | `domain/` 순수성, `ui/` 격리, `SPEC.md` 문체 규칙을 재실행 가능하게 강제한다. |
-| SDK 설정 | `minSdk = 26`, `targetSdk = 35`, `compileSdk = 36` | Android 8.0 이상을 지원하면서 `termlib`이 요구하는 `androidx.core:1.17.0`과 호환한다. |
+| SDK 설정 | `minSdk = 26`, `targetSdk = 36`, `compileSdk = 37.1` (AGP 9.5.3 / Gradle 9.9.3) | 최신 Android 및 `termlib 0.3.15`(`core-ktx 1.19.1`)와 완전히 호환한다. |
 
 ### Android 구현 시 지킬 규칙
 1. BouncyCastle 프로바이더 교체(`TerminalApp.kt`)

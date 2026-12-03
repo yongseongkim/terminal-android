@@ -2,7 +2,9 @@ package com.personal.terminal.ui.terminal
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -41,7 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,7 +73,6 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -129,12 +131,9 @@ fun TerminalScreen(
     val density = LocalDensity.current
     val baseViewConfig = LocalViewConfiguration.current
     val touchSlopPx = baseViewConfig.touchSlop
-    // termlib 0.0.9는 프레임당 이동량으로 touchSlop을 비교하므로 120Hz 스크롤 중
-    // 롱프레스 셀렉션이 오발동하지 않도록 터미널 내부 touchSlop을 낮추고 롱프레스 기준을 500ms 이상으로 확보한다.
-    val terminalViewConfig = remember(baseViewConfig, density) {
-        val perFrameSlopPx = with(density) { 1.5.dp.toPx() }
+    // 롱프레스 셀렉션이 짧은 터치에 오발동하지 않도록 최소 500ms 기준을 보장한다.
+    val terminalViewConfig = remember(baseViewConfig) {
         object : ViewConfiguration by baseViewConfig {
-            override val touchSlop: Float = perFrameSlopPx
             override val longPressTimeoutMillis: Long = maxOf(baseViewConfig.longPressTimeoutMillis, 500L)
         }
     }
@@ -491,6 +490,15 @@ fun TerminalScreen(
                         },
                         modifierManager = modifierManager,
                         onSelectionControllerAvailable = { selectionController = it },
+                        onHyperlinkClick = { url ->
+                            val uri = runCatching { Uri.parse(url) }.getOrNull()
+                            val scheme = uri?.scheme?.lowercase()
+                            if (uri != null && (scheme == "http" || scheme == "https")) {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -787,7 +795,7 @@ private fun HostKeyVerificationDialog(request: HostKeyVerificationRequest) {
 
 @Composable
 private fun PasswordPromptDialog(request: PasswordPromptRequest) {
-    var password by remember(request) { mutableStateOf("") }
+    val passwordState = remember(request) { TextFieldState() }
 
     AlertDialog(
         onDismissRequest = { request.response.complete(null) },
@@ -800,18 +808,15 @@ private fun PasswordPromptDialog(request: PasswordPromptRequest) {
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
+                OutlinedSecureTextField(
+                    state = passwordState,
                     label = { Text("Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { request.response.complete(password) }) {
+            Button(onClick = { request.response.complete(passwordState.text.toString()) }) {
                 Text("Connect")
             }
         },

@@ -23,6 +23,7 @@ interface TerminalSink {
     fun setOnKeyboardInput(listener: (ByteArray) -> Unit)
     fun setOnResize(listener: (TerminalSize) -> Unit)
     fun applyTheme(themeId: String)
+    fun close() = Unit
 }
 
 fun interface TerminalSinkFactory {
