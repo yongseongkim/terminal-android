@@ -26,7 +26,7 @@ abstract class TerminalDatabase : RoomDatabase() {
     abstract fun snippetDao(): SnippetDao
 
     companion object {
-        // 기존 기기의 호스트·키체인·단축키 테이블을 손실 없이 보존하면서 snippets 테이블만 추가한다.
+        // 이미 저장된 호스트·키체인·Known Hosts·단축키 테이블을 유지하면서 snippets 테이블만 추가한다.
         private val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(

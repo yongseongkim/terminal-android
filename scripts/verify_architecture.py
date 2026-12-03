@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-아키텍처 경계와 문서 규약을 기계적으로 검사하는 결정론적 검증 스크립트.
+아키텍처 경계와 문서 규약을 기계적으로 검사한다.
 
 검사 항목:
 1. domain/ 패키지는 Android·Compose·Room·JSch·termlib·BouncyCastle에 의존하지 않는다.
 2. ui/ 패키지는 Room·JSch·BouncyCastle·adapter.db 내부 타입을 직접 import하지 않는다.
-3. app/src/main/java 아래에 구버전 결합 패키지(data/db, input/TmuxInputMapper)가 남아 있지 않다.
+3. com/personal/terminal 아래에 구버전 패키지(data/, input/, ssh/)가 남아 있지 않다.
 4. README.md와 AGENTS.md 본문은 한 줄에 한 문장 규칙을 지킨다.
 """
 

@@ -63,7 +63,7 @@ class MainActivity : FragmentActivity() {
 
     private val requestNotificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { /* Android 13 이상에서 알림 권한을 거부해도 세션 서비스는 동작하므로 별도 처리하지 않는다. */ }
+    ) { /* Android 13 이상에서 알림 권한을 거부해도 Foreground Service는 동작하므로 결과를 따로 쓰지 않는다. */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -179,7 +179,7 @@ class MainActivity : FragmentActivity() {
     private fun triggerBiometricUnlock() {
         if (promptInFlight || !isAppLocked.value) return
         if (!BiometricAuthHelper.canAuthenticate(this)) {
-            // 기기에서 생체 인증/화면 잠금이 해제된 경우 앱 잠금에 갇히지 않도록 해제한다.
+            // 기기에서 생체 인증과 화면 잠금이 모두 꺼져 있으면 사용자가 잠금 화면에 갇히지 않도록 앱 잠금을 푼다.
             isAppLocked.value = false
             return
         }

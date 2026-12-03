@@ -73,7 +73,7 @@ value class TmuxSessionName private constructor(val value: String) {
         val DEFAULT = TmuxSessionName("main")
 
         /**
-         * 셸 명령에 그대로 이어 붙이므로 영숫자·점·밑줄·하이픈 외 문자는 치환한다.
+         * 셸 명령에 그대로 이어 붙이므로 영숫자·점·밑줄·하이픈 외 문자는 밑줄(_)로 치환한다.
          */
         fun fromRaw(raw: String?): TmuxSessionName {
             val trimmed = raw?.trim().orEmpty()

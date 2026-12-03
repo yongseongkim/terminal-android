@@ -17,8 +17,8 @@ import androidx.core.view.WindowInsetsCompat
 import com.personal.terminal.domain.input.ImeCompositionEngine
 
 /**
- * termlib 0.0.9 내장 ImeInputView가 setComposingText/finishComposingText를 구현하지 않아
- * 삼성 키보드 한글·예측 조합 중 스페이스 입력 시 글자가 누락되는 문제를 해결하는 전용 IME 뷰다.
+ * 삼성 키보드 한글·예측 조합 중 스페이스나 단축키 입력 시 마지막 글자가 누락되지 않도록
+ * 조합 버퍼를 직접 보관하고 확정 시 UTF-8 바이트로 전송하는 전용 IME 뷰다.
  */
 class TerminalImeInputView(context: Context) : View(context) {
 

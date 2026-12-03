@@ -71,7 +71,7 @@ fun ExtraKeysBar(
     ) {
         HorizontalDivider(color = Color(0xFF313244), thickness = 1.dp)
 
-        // 삼성 키보드 한글·예측 조합 중인 글자를 실시간으로 보여 주어 입력 누락 혼란을 방지한다.
+        // 조합이 끝나기 전에도 현재 입력 중인 한글·예측 글자를 화면에서 확인할 수 있게 보여 준다.
         AnimatedVisibility(visible = composingText.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -104,7 +104,7 @@ fun ExtraKeysBar(
             }
         }
 
-        // '#' 버튼을 눌렀을 때 펼쳐지는 0~9 tmux 윈도우 직접 이동 줄
+        // '#' 버튼을 누르면 0~9 tmux 윈도우 번호로 바로 이동하는 줄을 펼친다.
         AnimatedVisibility(visible = uiState.overlay == ExtraBarOverlay.WindowJumpStrip) {
             Row(
                 modifier = Modifier
@@ -148,7 +148,7 @@ fun ExtraKeysBar(
             }
         }
 
-        // tmux 스크롤·복사 모드([) 진입 후 PgUp/PgDn과 종료(q)를 바로 누르기 위한 보조 바
+        // tmux 스크롤·복사 모드([) 진입 뒤 PgUp·PgDn과 종료(q)를 바로 누르는 보조 바를 보여 준다.
         AnimatedVisibility(visible = uiState.overlay == ExtraBarOverlay.CopyModeControls) {
             Row(
                 modifier = Modifier

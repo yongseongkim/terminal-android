@@ -17,7 +17,7 @@ enum class ModifierState {
 }
 
 /**
- * 확장 키 바 위쪽 보조 영역은 한 번에 하나만 열릴 수 있도록 sealed 타입으로 모델링한다.
+ * 단축키 바 위쪽 보조 영역이 한 번에 하나만 열리도록 sealed 타입으로 정의한다.
  */
 sealed interface ExtraBarOverlay {
     data object None : ExtraBarOverlay
@@ -62,7 +62,7 @@ sealed interface TerminalUiEvent {
 }
 
 /**
- * 터미널 화면의 입력·오버레이·포커스 상태 전이를 단일 지점에서 처리한다.
+ * 터미널 화면의 입력·오버레이·포커스 상태 전이를 순수 함수로 계산한다.
  */
 object TerminalUiReducer {
     fun reduce(state: TerminalUiState, event: TerminalUiEvent): TerminalUiState = when (event) {

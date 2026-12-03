@@ -131,7 +131,7 @@ fun TerminalScreen(
     val density = LocalDensity.current
     val baseViewConfig = LocalViewConfiguration.current
     val touchSlopPx = baseViewConfig.touchSlop
-    // 롱프레스 셀렉션이 짧은 터치에 오발동하지 않도록 최소 500ms 기준을 보장한다.
+    // 롱프레스 텍스트 선택이 짧은 터치에 오작동하지 않도록 최소 500ms를 보장한다.
     val terminalViewConfig = remember(baseViewConfig) {
         object : ViewConfiguration by baseViewConfig {
             override val longPressTimeoutMillis: Long = maxOf(baseViewConfig.longPressTimeoutMillis, 500L)
@@ -322,7 +322,7 @@ fun TerminalScreen(
                                 if (!singleMovedPastSlop && !selecting && hypot(totalDx, totalDy) > touchSlopPx) {
                                     singleMovedPastSlop = true
                                 }
-                                // 스크롤이 이미 시작된 제스처에서는 termlib 롱프레스 타이머가 늦게 발동해도 셀렉션을 즉시 해제한다.
+                                // 스크롤이 이미 시작된 제스처에서는 termlib 롱프레스 타이머가 늦게 발동해도 텍스트 선택을 즉시 해제한다.
                                 if (singleMovedPastSlop && selecting) {
                                     latestSelectionController.value?.clearSelection()
                                 }
@@ -433,7 +433,7 @@ fun TerminalScreen(
                     }
                 },
         ) {
-            // termlib 내장 IME 대신 조합 버퍼를 안전하게 처리하는 전용 TerminalImeInputView를 마운트한다.
+            // termlib 내장 IME 대신 조합 중인 글자를 버퍼에 보관해 누락 없이 전송하는 TerminalImeInputView를 마운트한다.
             AndroidView(
                 factory = { ctx ->
                     TerminalImeInputView(ctx).also { imeInputView = it }
